@@ -84,7 +84,8 @@ jobs:
   ios:
     needs: ios-kept
     if: needs.ios-kept.outputs.hit != 'true'
-    runs-on: xcode-27
+    # Upstream uses label xcode-27; forks set repository variable APK_IOS_RUNNER (e.g. macos-15).
+    runs-on: ${{ vars.APK_IOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -327,13 +328,19 @@ jobs:
             echo "$KEYSTORE" | base64 --decode > build/debug.keystore
             echo "signed=true" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "::error::a release needs the project's key (secret ANDROID_KEYSTORE)"; exit 1
+            echo "::error::a release needs ANDROID_KEYSTORE (base64 JKS); see .github/release-setup.md" >&2
+            exit 1
           else
             echo "::warning::no ANDROID_KEYSTORE secret: signed with a key made for this run"
           fi
 
       - name: APK
         id: apk
+        env:
+          ANDROID_KEYSTORE_PATH: build/debug.keystore
+          ANDROID_KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS }}
+          ANDROID_KS_STOREPASS: ${{ secrets.ANDROID_KS_STOREPASS }}
+          ANDROID_KS_KEYPASS: ${{ secrets.ANDROID_KS_KEYPASS }}
         run: |
           scripts/build-apk.sh | tee build/apk.log
           # Every part is in it: build-apk.sh only warns about a missing one.
@@ -417,12 +424,15 @@ jobs:
           else
             gh release create "$TAG" out/*.apk --title "iDroid ${TAG#v}" --latest --generate-notes \
               --verify-tag
-            gh workflow run issues.yml --ref "${{ github.event.repository.default_branch }}" -f release_tag="$TAG" \
-              || echo "::warning::could not start the Issues workflow for $TAG"
+            if [ "${{ github.repository }}" = "tiann/iDroid" ]; then
+              gh workflow run issues.yml --ref "${{ github.event.repository.default_branch }}" -f release_tag="$TAG" \
+                || echo "::warning::could not start the Issues workflow for $TAG"
+            fi
           fi
-          # idroid.run's download page and release notes (site.yml), now that the APK is there.
-          gh workflow run site.yml --ref "${{ github.event.repository.default_branch }}" \
-            || echo "::warning::could not start the Site workflow for $TAG"
+          if [ "${{ github.repository }}" = "tiann/iDroid" ]; then
+            gh workflow run site.yml --ref "${{ github.event.repository.default_branch }}" \
+              || echo "::warning::could not start the Site workflow for $TAG"
+          fi
 
   # A build of main as the beta: the APK first, then the name that says its version, so the
   # app never offers a version whose APK is not there yet. Its notes, in English and Chinese
