@@ -45,11 +45,13 @@ Fork 可在 **Settings → Secrets and variables → Actions → Variables** 添
 
 | Variable | 示例 | 说明 |
 |----------|------|------|
-| `APK_IOS_RUNNER` | `macos-15` | Mac runner 标签（fork 默认已是 `macos-15`） |
+| `APK_IOS_RUNNER` | `macos-14` | Mac runner 标签（fork 默认 `macos-14`；可改为 `macos-15`） |
 | `APK_XCODE_APP` | `Xcode_26.3` | 可选；不填时自动在 `Xcode_27.2` / `Xcode_26.3` 等之间选择 |
 | `APK_IOS_BUILD` | `1` | **强制**重新跑 Mac 的 `ios` 任务（即使 Actions 缓存仍命中）。平常不用设：缓存**未命中**时会自动在 Mac 上编 guest。 |
 
-`guest/` 等输入变更后缓存未命中时，workflow 会自动排队 `macos-15`。若出现 *not acquired by Runner*，隔一段时间在 Actions 里 **Re-run** 即可。需要无视旧缓存、完全重编 guest 时再设 **`APK_IOS_BUILD=1`**。
+`guest/` 变更后缓存未命中时会自动跑 Mac；若 *not acquired by Runner* 导致 `ios` 取消，Linux **`build` 仍会尝试用旧的 `ios-xcode-*` 缓存**（通过校验的路径清单）。Mac 一直排不上时可在 Actions 里 **Run workflow → APK** 开新 run，或等 **Mac retry** 自动重试。
+
+需要无视旧缓存、完全重编 guest 时设 **`APK_IOS_BUILD=1`**。
 
 ## 4. 发布 Release
 

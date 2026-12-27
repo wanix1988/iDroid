@@ -87,8 +87,8 @@ jobs:
     # macos-15; when GitHub-hosted Mac queues time out, re-run the workflow later.
     if: >-
       needs.ios-kept.outputs.hit != 'true' || vars.APK_IOS_BUILD == '1'
-    # Upstream uses label xcode-27; forks set APK_IOS_RUNNER (e.g. macos-15) and optionally APK_XCODE_APP.
-    runs-on: ${{ github.repository == 'tiann/iDroid' && (vars.APK_IOS_RUNNER || 'xcode-27') || (vars.APK_IOS_RUNNER || 'macos-15') }}
+    # Upstream uses label xcode-27; forks set APK_IOS_RUNNER (macos-14 often queues faster than macos-15).
+    runs-on: ${{ github.repository == 'tiann/iDroid' && (vars.APK_IOS_RUNNER || 'xcode-27') || (vars.APK_IOS_RUNNER || 'macos-14') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -144,11 +144,14 @@ jobs:
 
   build:
     needs: [ios-kept, ios]
-    # ios skipped is the kept parts found (and no forced refresh); ios success is a fresh build.
+    # ios skipped: exact cache hit. ios success: fresh Mac build. Fork: if Mac was cancelled, try
+    # restore-keys below and verify ios.tar before packing the APK.
     if: >-
       !cancelled() && needs.ios-kept.result == 'success'
       && (needs.ios.result == 'success'
-          || (needs.ios.result == 'skipped' && vars.APK_IOS_BUILD != '1'))
+          || (needs.ios.result == 'skipped' && vars.APK_IOS_BUILD != '1')
+          || (github.repository != 'tiann/iDroid' && (needs.ios.result == 'cancelled'
+              || needs.ios.result == 'failure')))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -169,11 +172,16 @@ jobs:
         with:
           path: build/ios
           key: ${{ needs.ios-kept.outputs.key }}
+          restore-keys: |
+            ios-xcode-${{ env.XCODE_VERSION }}-
       - name: Mac guest inputs
         id: ios_inputs
         run: |
           if [ -f build/ios/ios.tar ]; then
             echo "source=cache" >> "$GITHUB_OUTPUT"
+            if [ "${{ steps.kept.outputs.cache-matched-key }}" != "${{ needs.ios-kept.outputs.key }}" ]; then
+              echo "::warning::using an older ios Actions cache; set APK_IOS_BUILD=1 when Mac is free for a full guest rebuild"
+            fi
           else
             echo "source=none" >> "$GITHUB_OUTPUT"
           fi

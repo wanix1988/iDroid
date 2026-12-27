@@ -33,7 +33,7 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-          MAX_ATTEMPTS: 6   # each waits 20 to 50 minutes
+          MAX_ATTEMPTS: 12   # each waits 20 to 50 minutes
         run: |
           api="repos/$GITHUB_REPOSITORY"
           for workflow in apk.yml test.yml; do
