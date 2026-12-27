@@ -47,9 +47,9 @@ Fork 可在 **Settings → Secrets and variables → Actions → Variables** 添
 |----------|------|------|
 | `APK_IOS_RUNNER` | `macos-15` | Mac runner 标签（fork 默认已是 `macos-15`） |
 | `APK_XCODE_APP` | `Xcode_26.3` | 可选；不填时自动在 `Xcode_27.2` / `Xcode_26.3` 等之间选择 |
-| `APK_IOS_BUILD` | `1` | 仅在需要**重新编译** guest/Metal 时设为 `1`；默认 **不跑 Mac**（避免排队超时），Linux 构建会 **`restore-keys`** 复用以往成功的 `build/ios` 缓存 |
+| `APK_IOS_BUILD` | `1` | **需要 Mac 编 guest 时设为 `1`**（`guest/`、相关 `scripts/build-*.sh` 或 gpu bundle 输入变更后）。默认 **不跑 Mac**（避免 `macos-*` 排队超时）；Linux 只使用与当前提交 **完全匹配** 的 `ios-xcode-*` Actions 缓存。 |
 
-若缓存里没有 `ios.tar`（从未成功构建过或缓存过期），需等 Mac 空闲时设 **`APK_IOS_BUILD=1`** 跑一次，或先同步仍带缓存的成功 `main` 再构建。
+`guest/` 有更新、缓存未命中或校验提示 *stale* 时：在 Mac runner 不紧张时设 **`APK_IOS_BUILD=1`** 跑一次 **APK** workflow，写入新的 `build/ios` 缓存后再改回未设置（或 `0`）。
 
 ## 4. 发布 Release
 

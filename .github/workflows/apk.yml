@@ -171,8 +171,6 @@ jobs:
         with:
           path: build/ios
           key: ${{ needs.ios-kept.outputs.key }}
-          restore-keys: |
-            ios-xcode-${{ env.XCODE_VERSION }}-
       - name: Mac guest inputs
         id: ios_inputs
         run: |
@@ -180,6 +178,37 @@ jobs:
             echo "source=cache" >> "$GITHUB_OUTPUT"
           else
             echo "source=none" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify ios guest cache
+        if: steps.ios_inputs.outputs.source == 'cache'
+        run: |
+          set -euo pipefail
+          tar=build/ios/ios.tar
+          missing=
+          # Paths under build/ as packed by the ios job; must match build-apk.sh inputs today.
+          for path in \
+            guest-airplay/H264H7.videoencoder \
+            guest-audio/iDroidAudio.driver/iDroidAudio \
+            guest-gamepad/GamepadOutput.plugin/GamepadOutput \
+            guest-gamepad/GamepadOutput.plugin/Info.plist \
+            guest-dns/idroid-dns \
+            guest-location/idroid-location \
+            guest-cellular/idroid-cellular \
+            guest-stopwatch/native-clock-phone/idroid-stopwatch.dylib \
+            guest-stopwatch/native-clock-watch/idroid-stopwatch.dylib \
+            camera/ISP.mediacapture \
+            guest-installer/idroid-installd \
+            camera/idroid-camera-zoom.dylib \
+            guest-installer/idroid-map-snapshot.dylib \
+            guest-installer/idroid-sensors.dylib \
+            guest-installer/idroid-airdrop.dylib \
+            guest-installer/idroid-status-bar.dylib; do
+            tar -tf "$tar" "$path" >/dev/null 2>&1 || missing="$missing $path"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Actions ios cache is stale (missing:$missing)." >&2
+            echo "::error::Fork: run APK with repository variable APK_IOS_BUILD=1 when a Mac runner is free, or delete the ios-xcode-* cache and rebuild." >&2
+            exit 1
           fi
       - uses: actions/download-artifact@v8
         if: steps.ios_inputs.outputs.source == 'none' && needs.ios.result == 'success'
@@ -190,7 +219,7 @@ jobs:
         run: |
           if [ ! -f build/ios/ios.tar ]; then
             echo "::error::No build/ios/ios.tar (guest/Metal parts)." >&2
-            echo "::error::Fork: unset APK_IOS_BUILD or leave it 0 and re-run after a past successful APK saved cache; or set APK_IOS_BUILD=1 when Mac runners are free." >&2
+            echo "::error::Fork: guest/ or gpu inputs changed; set repository variable APK_IOS_BUILD=1 when a Mac runner is free to refresh build/ios cache." >&2
             exit 1
           fi
       - uses: actions/cache/save@v6
