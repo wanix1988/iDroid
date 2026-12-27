@@ -300,7 +300,8 @@ fi
 if [ -f build/guest-location/idroid-location-mac ]; then
   cp build/guest-location/idroid-location-mac "$O/assets/daemons-mac/idroid-location"
 else
-  echo "build-apk.sh: no build/guest-location/idroid-location-mac"
+  # Mac guest cache from before #5077 omits this; CI still requires the iOS idroid-location daemon.
+  echo "build-apk.sh: note: no build/guest-location/idroid-location-mac (mac companion; rebuild ios on Mac)"
 fi
 (cd "$O" && zip -q -r base.apk assets/daemons-mac)
 if [ -d build/guest-installer/share ]; then
@@ -321,9 +322,13 @@ fi
 "$ZIPALIGN" -f 4 "$O/base.apk" "$O/aligned.apk"
 # One signing key for every build, so a new build installs over the last one.
 KS="${ANDROID_KEYSTORE_PATH:-build/debug.keystore}"
-KS_ALIAS="${ANDROID_KS_ALIAS:-debug}"
-KS_STORE="${ANDROID_KS_STOREPASS:-android}"
-KS_KEY="${ANDROID_KS_KEYPASS:-$KS_STORE}"
+# Actions passes unset secrets as empty env vars; treat those like unset (defaults match gen-release-keystore.sh).
+KS_ALIAS="${ANDROID_KS_ALIAS:-}"
+[ -n "$KS_ALIAS" ] || KS_ALIAS=debug
+KS_STORE="${ANDROID_KS_STOREPASS:-}"
+[ -n "$KS_STORE" ] || KS_STORE=android
+KS_KEY="${ANDROID_KS_KEYPASS:-}"
+[ -n "$KS_KEY" ] || KS_KEY=$KS_STORE
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass "$KS_STORE" -keypass "$KS_KEY" -alias "$KS_ALIAS" \
   -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=iDroid debug" >/dev/null 2>&1
 "$APKSIGNER" sign --ks "$KS" --ks-pass "pass:$KS_STORE" --key-pass "pass:$KS_KEY" --ks-key-alias "$KS_ALIAS" \

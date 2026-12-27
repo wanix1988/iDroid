@@ -365,8 +365,12 @@ jobs:
           ANDROID_KS_KEYPASS: ${{ secrets.ANDROID_KS_KEYPASS }}
         run: |
           scripts/build-apk.sh | tee build/apk.log
-          # Every part is in it: build-apk.sh only warns about a missing one.
-          if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
+          # Every required part is in it: build-apk.sh warns about a missing one (mac-only may be absent
+          # in a restored ios cache until a Mac job rebuilds guest).
+          if grep '^build-apk.sh: no' build/apk.log |
+              grep -vE 'build/guest-audio-mac|build/guest-dns/idroid-dns-mac|build/guest-installer/idroid-mac-input'; then
+            exit 1
+          fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |
             cmp - build/guest-airplay/H264H7.videoencoder
           for side in phone watch; do
