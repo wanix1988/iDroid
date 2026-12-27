@@ -204,8 +204,12 @@ fi
 # Both the standalone shim and a full driver build carry license notices.
 if [ -f "$O/lib/arm64-v8a/libidroid_vulkan.so" ]; then
   mkdir -p "$O/assets"
-  cat build/gpu/driver/LICENSES.txt >> "$O/assets/NOTICES.txt"
-  (cd "$O" && zip -q base.apk assets/NOTICES.txt)
+  if [ -s build/gpu/driver/LICENSES.txt ]; then
+    cat build/gpu/driver/LICENSES.txt >> "$O/assets/NOTICES.txt"
+    (cd "$O" && zip -q base.apk assets/NOTICES.txt)
+  else
+    echo "build-apk.sh: note: no build/gpu/driver/LICENSES.txt (stale driver cache; scripts/build-gpu.sh driver)" >&2
+  fi
 fi
 if [ -f app/libs/LICENSES.txt ]; then
   mkdir -p "$O/assets"
