@@ -83,10 +83,14 @@ jobs:
 
   ios:
     needs: ios-kept
-    if: needs.ios-kept.outputs.hit != 'true'
+    # Forks: GitHub-hosted Mac queues often time out ("not acquired by Runner"). Reuse Actions
+    # cache in build/ (restore-keys) unless APK_IOS_BUILD=1. Upstream always rebuilds on miss.
+    if: >-
+      needs.ios-kept.outputs.hit != 'true'
+      && (github.repository == 'tiann/iDroid' || vars.APK_IOS_BUILD == '1')
     # Upstream uses label xcode-27; forks set APK_IOS_RUNNER (e.g. macos-15) and optionally APK_XCODE_APP.
     runs-on: ${{ github.repository == 'tiann/iDroid' && (vars.APK_IOS_RUNNER || 'xcode-27') || (vars.APK_IOS_RUNNER || 'macos-15') }}
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - name: Xcode
@@ -141,10 +145,12 @@ jobs:
 
   build:
     needs: [ios-kept, ios]
-    # ios skipped is the kept parts found; without this a skipped need skips this.
+    # ios skipped is the kept parts found; forks may skip or cancel Mac and fall back to cache.
     if: >-
       !cancelled() && needs.ios-kept.result == 'success'
-      && (needs.ios.result == 'success' || needs.ios.result == 'skipped')
+      && (needs.ios.result == 'success' || needs.ios.result == 'skipped'
+          || (github.repository != 'tiann/iDroid' && (needs.ios.result == 'cancelled'
+              || needs.ios.result == 'failure')))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -165,13 +171,30 @@ jobs:
         with:
           path: build/ios
           key: ${{ needs.ios-kept.outputs.key }}
+          restore-keys: |
+            ios-xcode-${{ env.XCODE_VERSION }}-
+      - name: Mac guest inputs
+        id: ios_inputs
+        run: |
+          if [ -f build/ios/ios.tar ]; then
+            echo "source=cache" >> "$GITHUB_OUTPUT"
+          else
+            echo "source=none" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v8
-        if: steps.kept.outputs.cache-hit != 'true'
+        if: steps.ios_inputs.outputs.source == 'none' && needs.ios.result == 'success'
         with:
           name: ios
           path: build/ios
+      - name: Require Mac guest cache
+        run: |
+          if [ ! -f build/ios/ios.tar ]; then
+            echo "::error::No build/ios/ios.tar (guest/Metal parts)." >&2
+            echo "::error::Fork: unset APK_IOS_BUILD or leave it 0 and re-run after a past successful APK saved cache; or set APK_IOS_BUILD=1 when Mac runners are free." >&2
+            exit 1
+          fi
       - uses: actions/cache/save@v6
-        if: steps.kept.outputs.cache-hit != 'true'
+        if: steps.ios_inputs.outputs.source == 'none' && needs.ios.result == 'success'
         with:
           path: build/ios
           key: ${{ needs.ios-kept.outputs.key }}
