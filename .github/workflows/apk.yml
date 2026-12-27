@@ -344,10 +344,18 @@ jobs:
         id: key
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KS_ALIAS: ${{ secrets.ANDROID_KS_ALIAS }}
+          KS_STORE: ${{ secrets.ANDROID_KS_STOREPASS }}
         run: |
+          set -euo pipefail
           mkdir -p build
           if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 --decode > build/debug.keystore
+            printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 --decode > build/debug.keystore
+            [ -s build/debug.keystore ]
+            alias="${KS_ALIAS:-debug}"
+            store="${KS_STORE:-android}"
+            keytool -list -keystore build/debug.keystore -storepass "$store" -alias "$alias" >/dev/null ||
+              { echo "::error::ANDROID_KEYSTORE or ANDROID_KS_* (alias/storepass) do not match; see .github/release-setup.md" >&2; exit 1; }
             echo "signed=true" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "::error::a release needs ANDROID_KEYSTORE (base64 JKS); see .github/release-setup.md" >&2
@@ -364,18 +372,27 @@ jobs:
           ANDROID_KS_STOREPASS: ${{ secrets.ANDROID_KS_STOREPASS }}
           ANDROID_KS_KEYPASS: ${{ secrets.ANDROID_KS_KEYPASS }}
         run: |
-          scripts/build-apk.sh | tee build/apk.log
+          set -euo pipefail
+          scripts/build-apk.sh 2>&1 | tee build/apk.log
+          test -f build/apk/idroid.apk
           # Every required part is in it: build-apk.sh warns about a missing one (mac-only may be absent
           # in a restored ios cache until a Mac job rebuilds guest).
           if grep '^build-apk.sh: no' build/apk.log |
               grep -vE 'build/guest-audio-mac|build/guest-dns/idroid-dns-mac|build/guest-installer/idroid-mac-input'; then
+            echo "::error::build-apk.sh reported a missing required component (see log above)" >&2
             exit 1
           fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |
-            cmp - build/guest-airplay/H264H7.videoencoder
+            cmp - build/guest-airplay/H264H7.videoencoder ||
+            { echo "::error::APK airplay encoder does not match build/guest-airplay" >&2; exit 1; }
           for side in phone watch; do
             lib="native-clock-$side/idroid-stopwatch.dylib"
-            unzip -p build/apk/idroid.apk "assets/$lib" | cmp - "build/guest-stopwatch/$lib"
+            if [ ! -f "build/guest-stopwatch/$lib" ]; then
+              echo "::error::missing build/guest-stopwatch/$lib in ios guest cache; set APK_IOS_BUILD=1 when Mac runners are free" >&2
+              exit 1
+            fi
+            unzip -p build/apk/idroid.apk "assets/$lib" | cmp - "build/guest-stopwatch/$lib" ||
+              { echo "::error::APK $lib does not match ios guest build" >&2; exit 1; }
           done
           unzip -l build/apk/idroid.apk > build/apk-contents.txt
           for lib in libidroid_vulkan.so libvulkan_freedreno.so libvulkan_panfrost.so; do
