@@ -84,16 +84,15 @@ jobs:
   ios:
     needs: ios-kept
     if: needs.ios-kept.outputs.hit != 'true'
-    # Upstream uses label xcode-27; forks set repository variable APK_IOS_RUNNER (e.g. macos-15).
-    runs-on: ${{ vars.APK_IOS_RUNNER || 'xcode-27' }}
+    # Upstream uses label xcode-27; forks set APK_IOS_RUNNER (e.g. macos-15) and optionally APK_XCODE_APP.
+    runs-on: ${{ github.repository == 'tiann/iDroid' && (vars.APK_IOS_RUNNER || 'xcode-27') || (vars.APK_IOS_RUNNER || 'macos-15') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Xcode
-        run: |
-          DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk iphoneos --show-sdk-version
+        env:
+          APK_XCODE_APP: ${{ vars.APK_XCODE_APP }}
+        run: sh .github/scripts/select-xcode.sh
 
       # The Metal bundles are built from reims-vgpu's guest sources and gpu/bundle alone: kept by
       # themselves as well, so that a change to guest/ does not build them again.

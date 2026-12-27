@@ -45,7 +45,8 @@ Fork 可在 **Settings → Secrets and variables → Actions → Variables** 添
 
 | Variable | 示例 | 说明 |
 |----------|------|------|
-| `APK_IOS_RUNNER` | `macos-15` | 使用 GitHub 托管 Mac（需本机 Xcode 与项目要求一致；首次可能较慢） |
+| `APK_IOS_RUNNER` | `macos-15` | Mac runner 标签（fork 默认已是 `macos-15`） |
+| `APK_XCODE_APP` | `Xcode_26.3` | 可选；不填时自动在 `Xcode_27.2` / `Xcode_26.3` 等之间选择 |
 
 若 **ios-kept** 缓存命中，可跳过 Mac 任务；新 fork 第一次跑需成功完成一次 **ios** 或从上游 Actions 缓存恢复产物。
 
