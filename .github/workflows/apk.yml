@@ -168,8 +168,11 @@ jobs:
       # below does not lose them: on main, every pull request would then wait for a Mac to make
       # them again. Kept parts that went between ios-kept's look and this (GitHub drops old
       # caches) leave no artifact to take either, and the download fails: run it again.
+      # When the Mac job just built fresh parts, take its artifact below instead of an older
+      # restore-keys cache (which would shadow the new ios.tar and fail verification).
       - uses: actions/cache/restore@v6
         id: kept
+        if: needs.ios.result != 'success'
         with:
           path: build/ios
           key: ${{ needs.ios-kept.outputs.key }}
@@ -178,7 +181,9 @@ jobs:
       - name: Mac guest inputs
         id: ios_inputs
         run: |
-          if [ -f build/ios/ios.tar ]; then
+          if [ "${{ needs.ios.result }}" = "success" ]; then
+            echo "source=none" >> "$GITHUB_OUTPUT"
+          elif [ -f build/ios/ios.tar ]; then
             echo "source=cache" >> "$GITHUB_OUTPUT"
             if [ "${{ steps.kept.outputs.cache-matched-key }}" != "${{ needs.ios-kept.outputs.key }}" ]; then
               echo "::warning::using an older ios Actions cache; set APK_IOS_BUILD=1 when Mac is free for a full guest rebuild"
