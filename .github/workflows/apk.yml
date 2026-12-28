@@ -164,11 +164,17 @@ jobs:
           fetch-depth: 0   # all of the history and its tags: the app's version (scripts/build-apk.sh)
 
       # A fork keeps only the tags it was made with, so releases upstream tagged later are not in
-      # its clone and git describe (scripts/build-apk.sh) names an old version. Fetch them; tags
-      # this commit does not contain yet do not change its description.
+      # its clone and git describe (scripts/build-apk.sh) names an old version. Fetch them and name
+      # the build after the newest release tag, as the version to build changes with every tag.
       - name: Upstream release tags
         if: github.repository != 'tiann/iDroid'
-        run: git fetch --no-tags https://github.com/tiann/iDroid.git '+refs/tags/v*:refs/tags/v*'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/tiann/iDroid.git '+refs/tags/v*:refs/tags/v*'
+          tag=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          test -n "$tag" || { echo "::error::no v* release tag from upstream" >&2; exit 1; }
+          echo "VERSION_NAME=${tag#v}" >> "$GITHUB_ENV"
+          echo "version tag: $tag"
 
       # What `ios` has just made, or the kept one, which is kept here: saved and read on Linux
       # alike, and only after `ios` passed. Before all that builds, so that a step that fails
