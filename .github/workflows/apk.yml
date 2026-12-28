@@ -198,13 +198,15 @@ jobs:
             guest-audio/iDroidAudio.driver/iDroidAudio \
             guest-gamepad/GamepadOutput.plugin/GamepadOutput \
             guest-gamepad/GamepadOutput.plugin/Info.plist \
-            guest-dns/idroid-dns \
-            guest-location/idroid-location \
-            guest-cellular/idroid-cellular \
+            guest-daemon/idroid-daemon \
+            guest-daemon/idroid-daemon-tvos \
+            guest-hooks/ios/launchdhook-idroid.dylib \
+            guest-hooks/ios/SystemHook-idroid.dylib \
+            guest-hooks/tvos/launchdhook-idroid.dylib \
+            guest-hooks/tvos/SystemHook-idroid.dylib \
             guest-stopwatch/native-clock-phone/idroid-stopwatch.dylib \
             guest-stopwatch/native-clock-watch/idroid-stopwatch.dylib \
             camera/ISP.mediacapture \
-            guest-installer/idroid-installd \
             camera/idroid-camera-zoom.dylib \
             guest-installer/idroid-map-snapshot.dylib \
             guest-installer/idroid-sensors.dylib \
@@ -217,7 +219,7 @@ jobs:
           done
           if [ -n "$missing" ]; then
             echo "::error::Actions ios cache is stale (missing:$missing)." >&2
-            echo "::error::Fork: run APK with repository variable APK_IOS_BUILD=1 when a Mac runner is free, or delete the ios-xcode-* cache and rebuild." >&2
+            echo "::error::This commit needs a fresh Mac ios build (guest-daemon / guest-hooks). Wait for the ios job on macos-14, re-run the workflow when GitHub has capacity, or set APK_IOS_BUILD=1." >&2
             exit 1
           fi
       - uses: actions/download-artifact@v8
@@ -419,8 +421,8 @@ jobs:
           missing=$(grep '^build-apk.sh: no' build/apk.log 2>/dev/null |
             grep -vE 'guest-audio-mac|guest-dns/idroid-dns-mac|idroid-mac-input|no build/gpu:|no build/gpu/driver:' || true)
           if [ -n "$missing" ]; then
-            echo "::error::build-apk.sh reported a missing required component:" >&2
-            echo "$missing" >&2
+            echo "::error::build-apk.sh missing components (need a current ios.tar from the Mac job):" >&2
+            echo "$missing" | while read -r line; do echo "::error::$line" >&2; done
             exit 1
           fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |

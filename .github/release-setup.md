@@ -49,7 +49,7 @@ Fork 可在 **Settings → Secrets and variables → Actions → Variables** 添
 | `APK_XCODE_APP` | `Xcode_26.3` | 可选；不填时自动在 `Xcode_27.2` / `Xcode_26.3` 等之间选择 |
 | `APK_IOS_BUILD` | `1` | **强制**重新跑 Mac 的 `ios` 任务（即使 Actions 缓存仍命中）。平常不用设：缓存**未命中**时会自动在 Mac 上编 guest。 |
 
-`guest/` 变更后缓存未命中时会自动跑 Mac；若 *not acquired by Runner* 导致 `ios` 取消，Linux **`build` 仍会尝试用旧的 `ios-xcode-*` 缓存**（通过校验的路径清单）。Mac 一直排不上时可在 Actions 里 **Run workflow → APK** 开新 run，或等 **Mac retry** 自动重试。
+合并上游后若 guest 改为 **guest-daemon / guest-hooks** 等，旧的 `ios-xcode-*` Actions 缓存**不能**再打 APK，必须让 **`ios`（Mac）成功一次**。`guest/` 变更后缓存未命中时会自动跑 Mac；*not acquired by Runner* 时请隔几小时 **Re-run workflow** 或等 **Mac retry**（最多 12 次）。Mac 一直失败时 Linux `build` 会卡在缓存校验或 APK，属正常现象。
 
 需要无视旧缓存、完全重编 guest 时设 **`APK_IOS_BUILD=1`**。
 
