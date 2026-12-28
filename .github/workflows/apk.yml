@@ -163,6 +163,13 @@ jobs:
         with:
           fetch-depth: 0   # all of the history and its tags: the app's version (scripts/build-apk.sh)
 
+      # A fork keeps only the tags it was made with, so releases upstream tagged later are not in
+      # its clone and git describe (scripts/build-apk.sh) names an old version. Fetch them; tags
+      # this commit does not contain yet do not change its description.
+      - name: Upstream release tags
+        if: github.repository != 'tiann/iDroid'
+        run: git fetch --no-tags https://github.com/tiann/iDroid.git '+refs/tags/v*:refs/tags/v*'
+
       # What `ios` has just made, or the kept one, which is kept here: saved and read on Linux
       # alike, and only after `ios` passed. Before all that builds, so that a step that fails
       # below does not lose them: on main, every pull request would then wait for a Mac to make
