@@ -53,11 +53,15 @@ rm -rf "$O" && mkdir -p "$O/classes" "$O/hidden-classes" "$O/dex" "$O/gen"
 "$AAPT2" link --debug-mode -o "$O/base.apk" -I "$JAR" --manifest app/AndroidManifest.xml --java "$O/gen" \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" "$O/res.zip"
 if [ -d app/hidden-api ]; then
-  {
-    printf '%s\n' --release 8 -Xlint:-options -cp "$(javac_path "$JAR")" -d "$(javac_path "$O/hidden-classes")"
-    find app/hidden-api -name '*.java' | while IFS= read -r src; do javac_path "$src"; done
-  } > "$O/javac-hidden.txt"
-  javac "@$(javac_path "$O/javac-hidden.txt")"
+  if command -v cygpath >/dev/null 2>&1; then
+    {
+      printf '%s\n' --release 8 -Xlint:-options -cp "$(javac_path "$JAR")" -d "$(javac_path "$O/hidden-classes")"
+      find app/hidden-api -name '*.java' | while IFS= read -r src; do javac_path "$src"; done
+    } > "$O/javac-hidden.txt"
+    javac "@$(javac_path "$O/javac-hidden.txt")"
+  else
+    javac --release 8 -Xlint:-options -cp "$JAR" -d "$O/hidden-classes" $(find app/hidden-api -name '*.java')
+  fi
 fi
 JAVAC_CP="$JAR:$O/hidden-classes"
 # A runtime jar's name may hold a space: the glob is a list of paths, while `for rj in $RUNTIME_JARS`
@@ -66,7 +70,6 @@ for rj in app/libs/runtime/*.jar; do
   [ -f "$rj" ] || continue
   JAVAC_CP="$JAVAC_CP:$rj"
 done
-JAVAC_CP_HOST=$JAVAC_CP
 if command -v cygpath >/dev/null 2>&1; then
   JAVAC_CP_HOST=
   old_ifs=$IFS
@@ -79,12 +82,14 @@ if command -v cygpath >/dev/null 2>&1; then
     JAVAC_CP_HOST=$JAVAC_CP_HOST$path_m
   done
   IFS=$old_ifs
+  {
+    printf '%s\n' --release 8 -Xlint:-options -cp "$JAVAC_CP_HOST" -d "$(javac_path "$O/classes")"
+    find app/src "$O/gen" -name '*.java' | while IFS= read -r src; do javac_path "$src"; done
+  } > "$O/javac-main.txt"
+  javac "@$(javac_path "$O/javac-main.txt")"
+else
+  javac --release 8 -Xlint:-options -cp "$JAVAC_CP" -d "$O/classes" $(find app/src "$O/gen" -name '*.java')
 fi
-{
-  printf '%s\n' --release 8 -Xlint:-options -cp "$JAVAC_CP_HOST" -d "$(javac_path "$O/classes")"
-  find app/src "$O/gen" -name '*.java' | while IFS= read -r src; do javac_path "$src"; done
-} > "$O/javac-main.txt"
-javac "@$(javac_path "$O/javac-main.txt")"
 # d8 reads a file of its own arguments, which keeps the command line short: where the SDK's
 # wrapper is a batch file, the shell hands it to cmd.exe, which limits what a command line
 # may carry, and the app's classes are more than that.
