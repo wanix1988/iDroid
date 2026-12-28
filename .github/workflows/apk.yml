@@ -83,12 +83,12 @@ jobs:
 
   ios:
     needs: ios-kept
-    # Rebuild when the ios cache misses, or when APK_IOS_BUILD=1 forces a refresh. Forks use
-    # macos-15; when GitHub-hosted Mac queues time out, re-run the workflow later.
+    # Rebuild when the ios cache misses, or when APK_IOS_BUILD=1 forces a refresh. xcode-27 is
+    # GitHub's hosted image label (Xcode 27.2 + iOS 27.2 SDK); when Mac queues time out, re-run
+    # the workflow later. Set APK_IOS_RUNNER only to pick another image.
     if: >-
       needs.ios-kept.outputs.hit != 'true' || vars.APK_IOS_BUILD == '1'
-    # Upstream uses label xcode-27; forks set APK_IOS_RUNNER (macos-14 often queues faster than macos-15).
-    runs-on: ${{ github.repository == 'tiann/iDroid' && (vars.APK_IOS_RUNNER || 'xcode-27') || (vars.APK_IOS_RUNNER || 'macos-14') }}
+    runs-on: ${{ vars.APK_IOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -145,14 +145,14 @@ jobs:
 
   build:
     needs: [ios-kept, ios]
-    # ios skipped: exact cache hit. ios success: fresh Mac build. Fork: if Mac was cancelled, try
-    # restore-keys below and verify ios.tar before packing the APK.
+    # ios skipped: exact cache hit. ios success: fresh Mac build. Fork: if Mac was cancelled
+    # (runner capacity), try restore-keys below and verify ios.tar before packing the APK; a real
+    # Mac build failure is not masked by an older cache.
     if: >-
       !cancelled() && needs.ios-kept.result == 'success'
       && (needs.ios.result == 'success'
           || (needs.ios.result == 'skipped' && vars.APK_IOS_BUILD != '1')
-          || (github.repository != 'tiann/iDroid' && (needs.ios.result == 'cancelled'
-              || needs.ios.result == 'failure')))
+          || (github.repository != 'tiann/iDroid' && needs.ios.result == 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -219,7 +219,7 @@ jobs:
           done
           if [ -n "$missing" ]; then
             echo "::error::Actions ios cache is stale (missing:$missing)." >&2
-            echo "::error::This commit needs a fresh Mac ios build (guest-daemon / guest-hooks). Wait for the ios job on macos-14, re-run the workflow when GitHub has capacity, or set APK_IOS_BUILD=1." >&2
+            echo "::error::This commit needs a fresh Mac ios build (guest-daemon / guest-hooks). Wait for the ios job on xcode-27, re-run the workflow when GitHub has capacity, or set APK_IOS_BUILD=1." >&2
             exit 1
           fi
       - uses: actions/download-artifact@v8

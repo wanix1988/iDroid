@@ -39,14 +39,14 @@ scripts\gen-release-keystore.sh   # 在 Git Bash 中运行
 
 ## 3. Fork 的 Mac 构建 runner（可选）
 
-完整 APK 需要 `APK` workflow 里的 **ios** 任务（guest / Metal bundle）。上游使用自托管标签 `xcode-27`。
+完整 APK 需要 `APK` workflow 里的 **ios** 任务（guest / Metal bundle），使用 GitHub 托管镜像标签 **`xcode-27`**（自带 Xcode 27.2 / iOS 27.2 SDK，upstream 和 fork 相同）。旧的 `macos-14` 已下线，不要再设成它。
 
 Fork 可在 **Settings → Secrets and variables → Actions → Variables** 添加：
 
 | Variable | 示例 | 说明 |
 |----------|------|------|
-| `APK_IOS_RUNNER` | `macos-14` | Mac runner 标签（fork 默认 `macos-14`；可改为 `macos-15`） |
-| `APK_XCODE_APP` | `Xcode_26.3` | 可选；不填时自动在 `Xcode_27.2` / `Xcode_26.3` 等之间选择 |
+| `APK_IOS_RUNNER` | `xcode-27-xlarge` | 可选；覆盖默认的 Mac runner 标签 `xcode-27` |
+| `APK_XCODE_APP` | `Xcode_27.2` | 可选；不填时按 `Xcode_27.2` / 默认 Xcode 顺序选择 |
 | `APK_IOS_BUILD` | `1` | **强制**重新跑 Mac 的 `ios` 任务（即使 Actions 缓存仍命中）。平常不用设：缓存**未命中**时会自动在 Mac 上编 guest。 |
 
 合并上游后若 guest 改为 **guest-daemon / guest-hooks** 等，旧的 `ios-xcode-*` Actions 缓存**不能**再打 APK，必须让 **`ios`（Mac）成功一次**。`guest/` 变更后缓存未命中时会自动跑 Mac；*not acquired by Runner* 时请隔几小时 **Re-run workflow** 或等 **Mac retry**（最多 12 次）。Mac 一直失败时 Linux `build` 会卡在缓存校验或 APK，属正常现象。
