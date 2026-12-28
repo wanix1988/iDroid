@@ -209,7 +209,10 @@ jobs:
             guest-installer/idroid-map-snapshot.dylib \
             guest-installer/idroid-sensors.dylib \
             guest-installer/idroid-airdrop.dylib \
-            guest-installer/idroid-status-bar.dylib; do
+            guest-installer/idroid-status-bar.dylib \
+            gpu/bundle/reims-graphics.bundle \
+            gpu/bundle-watch/reims-graphics.bundle \
+            gpu/bundle-mac/reims-graphics.bundle; do
             tar -tf "$tar" "$path" >/dev/null 2>&1 || missing="$missing $path"
           done
           if [ -n "$missing" ]; then
@@ -413,9 +416,11 @@ jobs:
           test -f build/apk/idroid.apk
           # Every required part is in it: build-apk.sh warns about a missing one (mac-only may be absent
           # in a restored ios cache until a Mac job rebuilds guest).
-          if grep '^build-apk.sh: no' build/apk.log |
-              grep -vE 'build/guest-audio-mac|build/guest-dns/idroid-dns-mac|build/guest-installer/idroid-mac-input'; then
-            echo "::error::build-apk.sh reported a missing required component (see log above)" >&2
+          missing=$(grep '^build-apk.sh: no' build/apk.log 2>/dev/null |
+            grep -vE 'guest-audio-mac|guest-dns/idroid-dns-mac|idroid-mac-input|no build/gpu:|no build/gpu/driver:' || true)
+          if [ -n "$missing" ]; then
+            echo "::error::build-apk.sh reported a missing required component:" >&2
+            echo "$missing" >&2
             exit 1
           fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |
@@ -447,6 +452,12 @@ jobs:
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && sha256sum "$NAME.apk" | tee "$NAME.apk.sha256")
           echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - name: APK build log
+        if: failure() && steps.apk.conclusion == 'failure'
+        run: |
+          echo '--- tail build/apk.log ---'
+          tail -n 80 build/apk.log 2>/dev/null || echo '(no build/apk.log)'
 
       - name: Android HID tests
         run: |
