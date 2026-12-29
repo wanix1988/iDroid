@@ -66,6 +66,7 @@ final class MacControls extends FrameLayout {
     static final String PREFS = "mac-controls", PREF_SWAP_ALT_CMD = "swap-alt-cmd";
     static final String PREF_KEYBOARD_BUTTON = "mac_keyboard_button";
     static final String PREF_TOP_HANDLE = "mac_top_handle";
+    static final String PREF_DISABLE_SIP = "mac_disable_sip";
     private static final long AUTO_CLOSE_MS = 180;
 
     private final Supplier<PanelLink> linkSupplier;

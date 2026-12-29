@@ -173,6 +173,14 @@ void test_sealed_volume_and_times() {
   check(d::is_macos_sealed_guest_path("/sbin/launchd"), "sealed /sbin");
   check(!d::is_macos_sealed_guest_path("/System/Volumes/Data/Users"), "/System/Volumes/Data writable");
   check(!d::is_macos_sealed_guest_path("/private/var/tmp"), "/private/var/tmp writable");
+  char sealed[320];
+  snprintf(sealed, sizeof sealed, "%s/System/Library/Frameworks", g_root);
+  check(d::is_read_only_host_path(sealed), "sealed path read-only with SIP on");
+  d::g_macos_sip = false;
+  check(d::is_macos_sealed_guest_path("/System/Library/Frameworks"),
+        "sealed path still classified on the macOS layout with SIP off");
+  check(!d::is_read_only_host_path(sealed), "sealed path writable with SIP off");
+  d::g_macos_sip = true;
 
   struct stat st{};
   st.st_atim = {100, 555};

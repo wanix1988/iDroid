@@ -647,8 +647,9 @@ inline bool is_macos_sip_protected_path(const char* guest_path) {
          pfx("/var/protected/xprotect", 23);
 }
 
-inline bool should_deny_macos_sip_write(bool macos_ssv, const char* guest_path, bool need_write) {
-  return macos_ssv && need_write && is_macos_sip_protected_path(guest_path);
+inline bool should_deny_macos_sip_write(bool macos_ssv, bool macos_sip, const char* guest_path,
+                                       bool need_write) {
+  return macos_ssv && macos_sip && need_write && is_macos_sip_protected_path(guest_path);
 }
 
 CheckResult check_path_for_pid(int32_t target_pid, const char* guest_path, bool need_write,

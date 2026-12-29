@@ -818,9 +818,11 @@ bool misc_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       return true;
     case B_csrctl:
       // Real XNU with SIP enabled: GET_ACTIVE_CONFIG (1) reports config=0 (all protections
-      // active); CHECK (0) and all other ops return EPERM.
+      // active); CHECK (0) and all other ops return EPERM. With --macos-sip-off the same
+      // GET reports the usual disabled configuration (0x77: untrusted kexts, unrestricted
+      // filesystem, task_for_pid, dtrace and NVRAM).
       if (a[0] == 1 /*CSR_SYSCALL_GET_ACTIVE_CONFIG*/ && a[1] && a[2] >= 4) {
-        uint32_t cfg = 0;
+        uint32_t cfg = (darwin::g_macos_ssv && !darwin::g_macos_sip) ? 0x77u : 0;
         *out = copy_out(a[1], &cfg, 4) ? Sys::ok(0) : Sys::fail(d::EFAULT_);
       } else {
         *out = Sys::fail(d::EPERM_);  // all protections on

@@ -113,7 +113,7 @@ bool is_cacheable_system_prefix(const char* guest, size_t len) {
 
 bool is_cacheable_system_path(const char* guest, size_t len) {
   if (!is_cacheable_system_prefix(guest, len)) return false;
-  return !darwin::g_macos_ssv || darwin::is_macos_sealed_guest_path(guest);
+  return !darwin::g_macos_ssv || (darwin::g_macos_sip && darwin::is_macos_sealed_guest_path(guest));
 }
 
 bool sys_cache_lookup(const char* key, size_t klen, uint64_t h, uint32_t gen, uint8_t* kind_out,

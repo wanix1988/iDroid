@@ -923,7 +923,8 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
   const bool listed = bulk != nullptr;
   Mount mnt = mount_of(guest_path);
   const int32_t devid = firmlink_mount(guest_path) ? kMacMounts[0].fsid : mnt.fsid;  // one mount snapshot
-  bool sealed_sys = strcmp(mnt.on, "/") == 0 && d::is_macos_sealed_guest_path(guest_path);
+  bool sealed_sys = d::g_macos_sip && strcmp(mnt.on, "/") == 0 &&
+                    d::is_macos_sealed_guest_path(guest_path);
   if (sealed_sys) {
     mnt.flags |= 0x1u | 0x40000000u;  // MNT_RDONLY | MNT_SNAPSHOT
     d::whole_second_times(st);         // as stat reports them (darwin.h)
@@ -2773,7 +2774,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
         path::resolve(gpath, true, hp);
       }
       Mount m = mount_of(gpath);
-      if (strcmp(m.on, "/") == 0 && d::is_macos_sealed_guest_path(gpath))
+      if (d::g_macos_sip && strcmp(m.on, "/") == 0 && d::is_macos_sealed_guest_path(gpath))
         m.flags |= 0x1u | 0x40000000u;  // MNT_RDONLY | MNT_SNAPSHOT
       uint8_t buf[2168];
       fill_statfs(m, hp, buf);

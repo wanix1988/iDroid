@@ -392,6 +392,10 @@ final class Kernel {
         }
         int beforeExtra = cmd.size();
         cmd.addAll(extra);
+        if (device == Device.MAC && !safe
+                && panelPrefs.getBoolean(MacControls.PREF_DISABLE_SIP, false)
+                && !extra.contains("--macos-sip-off"))
+            cmd.add("--macos-sip-off");
         boolean requestsGpu = BootStats.requestsGpu(cmd);
         if (device.ios()) Locales.reduceTransparency(c, root, cpuDisplay);
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);

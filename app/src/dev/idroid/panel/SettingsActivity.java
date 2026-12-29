@@ -909,6 +909,8 @@ public final class SettingsActivity extends Activity {
             summaryRes = R.string.settings_mac_top_handle_detail;
         else if (titleRes == R.string.settings_mac_capture_keys)
             summaryRes = R.string.settings_mac_capture_keys_on;
+        else if (titleRes == R.string.settings_mac_disable_sip)
+            summaryRes = R.string.settings_mac_disable_sip_detail;
         else if (titleRes == R.string.folder_title) summaryRes = R.string.folder_detail;
         else if (titleRes == R.string.share_install)
             summaryRes = Device.current(this) == Device.PAD
@@ -1271,6 +1273,9 @@ public final class SettingsActivity extends Activity {
                         R.drawable.ic_ui_home_controls, purple);
                 indexSetting(R.string.settings_mac_capture_keys,
                         "keyboard shortcut command win meta capture system keys 快捷键 系统键 键盘 捕获", Page.CONTROLS,
+                        R.drawable.ic_ui_home_controls, purple);
+                indexSetting(R.string.settings_mac_disable_sip,
+                        "sip system integrity protection csrutil rootless write system volume 系统完整性保护 关闭 写入", Page.CONTROLS,
                         R.drawable.ic_ui_home_controls, purple);
                 indexSetting(R.string.settings_privilege,
                         "privilege shizuku root adb 权限 提权", Page.CONTROLS,
@@ -2372,6 +2377,10 @@ public final class SettingsActivity extends Activity {
                         KeyboardCapture.setEnabled(this, checked);
                         button.post(this::render);
                     });
+            boolean disableSip = prefs.getBoolean(MacControls.PREF_DISABLE_SIP, false);
+            ui.switchRow(input, getString(R.string.settings_mac_disable_sip),
+                    getString(R.string.settings_mac_disable_sip_detail), disableSip,
+                    (button, checked) -> prefs.edit().putBoolean(MacControls.PREF_DISABLE_SIP, checked).apply());
             // On a Mac the bridge is the keyboard's: its home is here, beside what it enables.
             ui.row(input, getString(R.string.settings_privilege), keyboardPrivilegeStatusText(),
                     R.string.settings_privilege_help, v -> choosePrivilegeMode());

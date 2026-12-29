@@ -94,7 +94,7 @@ bool current_self_container(char* out, size_t cap) {
 
 bool evaluate_guest_path_denied(const char* guest_path, bool need_write,
                                 bool test_existence = false) {
-  if (should_deny_macos_sip_write(d::g_macos_ssv, guest_path, need_write)) return true;
+  if (should_deny_macos_sip_write(d::g_macos_ssv, d::g_macos_sip, guest_path, need_write)) return true;
   if (!g_shared || !g_shared->ready) return false;
   const uint32_t euid = proc::cred().euid;
   if (euid == 0 || g_bypass_entitlement) return false;
@@ -188,14 +188,14 @@ bool profile_vault_denied(const char* host_path, int fd) {
 bool host_path_denied(const char* host_path, bool need_write) {
   const char* guest = guest_path_from_host(host_path);
   if (!guest) return false;
-  if (should_deny_macos_sip_write(d::g_macos_ssv, guest, need_write)) return true;
+  if (should_deny_macos_sip_write(d::g_macos_ssv, d::g_macos_sip, guest, need_write)) return true;
   if (!g_shared || !g_shared->ready) return false;
   return evaluate_guest_path_denied(guest, need_write);
 }
 
 bool guest_path_denied(const char* guest_path, bool need_write) {
   if (!guest_path || guest_path[0] != '/') return false;
-  if (should_deny_macos_sip_write(d::g_macos_ssv, guest_path, need_write)) return true;
+  if (should_deny_macos_sip_write(d::g_macos_ssv, d::g_macos_sip, guest_path, need_write)) return true;
   if (!g_shared || !g_shared->ready) return false;
   return evaluate_guest_path_denied(guest_path, need_write);
 }
@@ -216,8 +216,8 @@ CheckResult check_path_for_pid(int32_t target_pid, const char* guest_path, bool 
   // Sealed System paths are enforced as EROFS by is_read_only_host_path()/is_read_only_fd();
   // SIP-protected Data paths are enforced as EPERM by evaluate_guest_path_denied()/fd_denied().
   const bool macos_write_denied =
-      should_deny_macos_sip_write(d::g_macos_ssv, guest_path, need_write) ||
-      (d::g_macos_ssv && need_write && d::is_macos_sealed_guest_path(guest_path));
+      should_deny_macos_sip_write(d::g_macos_ssv, d::g_macos_sip, guest_path, need_write) ||
+      (d::g_macos_ssv && d::g_macos_sip && need_write && d::is_macos_sealed_guest_path(guest_path));
   if (target_pid == 0 || target_pid == proc::self_pid()) {
     if (macos_write_denied) return CheckResult::kDeny;
     if (!g_shared || !g_shared->ready) return CheckResult::kAllow;
