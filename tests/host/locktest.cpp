@@ -30,6 +30,8 @@
 #include "../../kernel/vm.h"
 
 static std::atomic<int> g_recoveries{0};
+static bool vision_guest;
+namespace idroid::identity { bool vision() { return vision_guest; } }
 
 namespace idroid {
 void logf(const char* fmt, ...) {
@@ -674,6 +676,36 @@ int main() {
         failures++;
       }
     }
+    // The host's own choice, where it runs out first: never what iOS cannot run without, and a
+    // suspended app before the one in use.
+    const int order[] = {
+        proc::oom_score_adj("/sbin/launchd", false),
+        proc::oom_score_adj(app, false),
+        proc::oom_score_adj(daemon, false),
+        proc::oom_score_adj(widget, false),
+        proc::oom_score_adj(app, true),
+    };
+    const char* ids_app =
+        "/System/Library/PrivateFrameworks/IDS.framework/identityservicesd.app/identityservicesd";
+    bool ordered = order[0] == 0 && order[4] <= 1000 && proc::oom_score_adj("", false) == 0 &&
+                   proc::oom_score_adj("/usr/libexec/backboardd", false) == 0 &&
+                   proc::oom_score_adj("/System/Library/CoreServices/SpringBoard.app/SpringBoard", true) == 0 &&
+                   proc::oom_score_adj(webkit, false) == order[1] &&
+                   proc::oom_score_adj("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/"
+                                       "com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+                                       false) == order[1] &&
+                   proc::oom_score_adj("/Applications/PosterBoard.app/PosterBoard", true) == order[1] &&
+                   proc::oom_score_adj("/Applications/InputUI.app/InputUI", true) == order[1] &&
+                   proc::oom_score_adj("/Applications/Spotlight.app/Spotlight", true) == order[1] &&
+                   proc::oom_score_adj("/System/Library/CoreServices/Carousel.app/Carousel", false) == order[1] &&
+                   proc::oom_score_adj("/System/Library/CoreServices/Carousel.app/Carousel", true) == order[1] &&
+                   proc::oom_score_adj(ids_app, false) == order[2] &&
+                   proc::oom_score_adj(ids_app, true) == order[2];
+    for (size_t i = 1; i < sizeof order / sizeof *order; ++i) ordered &= order[i - 1] < order[i];
+    if (!ordered) {
+      printf("oom_score_adj: FAILED\n");
+      failures++;
+    }
     // A 16 GB host still keeps WebKit until 6%.
     if (proc::shed_tier(webkit, 8, big) != -1 || proc::shed_tier(webkit, 5, big) != 1) {
       printf("shed_tier(16 GB, WebKit at 8%% and 5%%): FAILED\n");
@@ -760,6 +792,14 @@ int main() {
         printf("is_protected_daemon(idroid bridges): FAILED\n");
         failures++;
       }
+      vision_guest = true;
+      if (!proc::is_protected_daemon("/System/Library/CoreServices/SurfBoard.app/SurfBoard") ||
+          !proc::is_protected_daemon("/usr/libexec/wakeboardd") ||
+          !proc::is_resume_warm_shell("/System/Library/CoreServices/SurfBoard.app/SurfBoard")) {
+        printf("visionOS shell protection: FAILED\n");
+        return 1;
+      }
+      vision_guest = false;
       if (!proc::is_resume_warm_shell("/System/Library/CoreServices/SpringBoard.app/SpringBoard") ||
           !proc::is_resume_warm_shell("/System/Library/CoreServices/Carousel.app/Carousel") ||
           !proc::is_resume_warm_shell("/Applications/PineBoard.app/PineBoard") ||
