@@ -196,6 +196,11 @@ extern bool g_macos_ssv;
 // read-only with SF_RESTRICTED metadata as an SSV property (g_macos_ssv), as on real macOS
 // with SIP disabled but authenticated-root still enabled.
 extern bool g_macos_sip;
+// The active CSR configuration csrctl reports for a macOS guest: 0 with SIP enabled (every
+// protection active), and 0x106f with SIP disabled on an SSV system: untrusted kexts,
+// unrestricted filesystem, task_for_pid, kernel debugger, dtrace, NVRAM and research guests
+// allowed, without CSR_ALLOW_APPLE_INTERNAL (0x10), as on a Mac with SIP disabled.
+uint32_t macos_csr_active_config(bool ssv, bool sip);
 // True when a guest path, host path, or open fd targets the read-only sealed macOS System
 // volume (/System outside its writable Data and Hardware mounts, /usr, /bin, /sbin).
 bool is_macos_sealed_guest_path(const char* guest_path);

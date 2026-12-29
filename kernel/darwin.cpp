@@ -454,6 +454,10 @@ void lower_guest_crtime(const char* host_path, int fd, const struct ::timespec& 
 bool g_macos_ssv = false;
 bool g_macos_sip = true;
 
+uint32_t macos_csr_active_config(bool ssv, bool sip) {
+  return (ssv && !sip) ? 0x106fu : 0u;
+}
+
 bool is_macos_sealed_guest_path(const char* guest_path) {
   if (!g_macos_ssv || !guest_path) return false;
   auto pfx = [&](const char* s, size_t len) {

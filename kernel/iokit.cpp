@@ -40,6 +40,7 @@
 #include "bluetooth.h"
 #include "carplay_touch.h"
 #include "commpage.h"
+#include "darwin.h"
 #include "device_id.h"
 #include "frame_pace.h"
 #include "frame_phase.h"
@@ -1626,6 +1627,48 @@ void configure_platform() {
   }
 }
 
+// csrutil classifies the running system from csrctl plus the local policy iBoot puts in
+// IODeviceTree:/chosen/asmb (lp-smb0/1/2 and lp-sip2/3). Without those properties, a Mac
+// with SIP off reads as full security and reports "enabled (Apple Internal)" even when
+// csrctl reports protections disabled. Publish the permissive local policy while SIP is
+// off; with SIP on the node stays absent and csrutil reports "enabled."
+void configure_macos_local_policy() {
+  if (!identity::mac() || darwin::g_macos_sip || g_dt_root < 0) return;
+  int chosen = -1;
+  for (int c : g_nodes[g_dt_root].children)
+    if (g_nodes[c].name == "chosen") { chosen = c; break; }
+  if (chosen < 0) return;
+  int asmb = -1;
+  for (int c : g_nodes[chosen].children)
+    if (g_nodes[c].name == "asmb") { asmb = c; break; }
+  Value one;
+  one.t = Value::kData;
+  const uint8_t on[4] = {1, 0, 0, 0};
+  one.s.assign(reinterpret_cast<const char*>(on), sizeof on);
+  if (asmb < 0) {
+    uint64_t top = 0;
+    for (const auto& n : g_nodes) top = std::max(top, n.id);
+    Value name;
+    name.t = Value::kData;
+    name.s = "asmb";
+    name.s.push_back('\0');
+    Node n;
+    n.name = "asmb";
+    n.cls = "IOService";
+    n.chain = {"IOService", "IORegistryEntry", "OSObject"};
+    n.id = top + 1;
+    n.planes = 2;
+    n.props.t = Value::kDict;
+    n.props.dict = {{"name", name}};
+    n.parent = chosen;
+    asmb = static_cast<int>(g_nodes.size());
+    g_nodes[chosen].children.push_back(asmb);
+    g_nodes.push_back(std::move(n));
+  }
+  for (const char* key : {"lp-sip2", "lp-sip3", "lp-smb0", "lp-smb1", "lp-smb2"})
+    set_prop(g_nodes[asmb].props, key, one);
+}
+
 void load() {
   if (g_loaded.load(std::memory_order_acquire)) return;
   Hold hold(g_load_lock);
@@ -1699,6 +1742,7 @@ void load() {
   }
   sync_display_timing();
   configure_platform();
+  configure_macos_local_policy();
   size_disk();
   add_virtual_services();
   // A Mac's authorization sheet needs it too, to check a password (acm_password.h). Login does

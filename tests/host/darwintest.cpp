@@ -185,6 +185,12 @@ void test_sealed_volume_and_times() {
             sealed_flags == 0x00080000u,
         "sealed path keeps SF_RESTRICTED with SIP off");
   d::g_macos_sip = true;
+  check(d::macos_csr_active_config(true, true) == 0,
+        "csrctl reports all protections with SIP on");
+  check(d::macos_csr_active_config(true, false) == 0x106fu,
+        "csrctl reports permissive config without Apple Internal with SIP off");
+  check(d::macos_csr_active_config(false, false) == 0,
+        "non-macOS guests keep the all-protections CSR config");
 
   struct stat st{};
   st.st_atim = {100, 555};

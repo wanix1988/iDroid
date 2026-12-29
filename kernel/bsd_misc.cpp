@@ -820,10 +820,11 @@ bool misc_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       // XNU csrctl(op, useraddr, usersize): CHECK (0) reads a mask and returns 0 when every
       // requested protection is allowed by the active config, EPERM otherwise;
       // GET_ACTIVE_CONFIG (1) writes the active config. Both require usersize == 4.
-      // Real XNU with SIP enabled reports config=0 (all protections active); with
-      // --macos-sip-off it reports the usual disabled configuration 0x77 (untrusted kexts,
-      // unrestricted filesystem, task_for_pid, dtrace and NVRAM), and a disabled config
-      // also allows CSR_ALLOW_KERNEL_DEBUGGER (0x8) as XNU does.
+      // Real XNU with SIP enabled reports config=0 (all protections active). With
+      // --macos-sip-off on an SSV system it reports 0x106f (untrusted kexts, unrestricted
+      // filesystem, task_for_pid, kernel debugger, dtrace, NVRAM and research guests),
+      // without Apple Internal (0x10), so csrutil reports plain "disabled." A permissive
+      // config also lets CSR_ALLOW_KERNEL_DEBUGGER (0x8) pass CHECK as XNU's csr_check does.
       if (a[0] != 0 /*CSR_SYSCALL_CHECK*/ && a[0] != 1 /*CSR_SYSCALL_GET_ACTIVE_CONFIG*/) {
         *out = Sys::fail(d::ENOSYS_);
         return true;
@@ -832,7 +833,7 @@ bool misc_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
         *out = Sys::fail(d::EINVAL_);
         return true;
       }
-      uint32_t cfg = (darwin::g_macos_ssv && !darwin::g_macos_sip) ? 0x77u : 0;
+      uint32_t cfg = darwin::macos_csr_active_config(darwin::g_macos_ssv, darwin::g_macos_sip);
       if (a[0] == 0) {
         uint32_t mask = 0;
         if (!copy_in(&mask, a[1], sizeof mask)) {
