@@ -217,7 +217,7 @@ CheckResult check_path_for_pid(int32_t target_pid, const char* guest_path, bool 
   // SIP-protected Data paths are enforced as EPERM by evaluate_guest_path_denied()/fd_denied().
   const bool macos_write_denied =
       should_deny_macos_sip_write(d::g_macos_ssv, d::g_macos_sip, guest_path, need_write) ||
-      (d::g_macos_ssv && d::g_macos_sip && need_write && d::is_macos_sealed_guest_path(guest_path));
+      (d::g_macos_ssv && need_write && d::is_macos_sealed_guest_path(guest_path));
   if (target_pid == 0 || target_pid == proc::self_pid()) {
     if (macos_write_denied) return CheckResult::kDeny;
     if (!g_shared || !g_shared->ready) return CheckResult::kAllow;

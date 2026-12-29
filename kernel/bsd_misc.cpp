@@ -816,18 +816,36 @@ bool misc_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
     case B_fileport_makefd:
       *out = fileport_makefd(static_cast<uint32_t>(a[0]));
       return true;
-    case B_csrctl:
-      // Real XNU with SIP enabled: GET_ACTIVE_CONFIG (1) reports config=0 (all protections
-      // active); CHECK (0) and all other ops return EPERM. With --macos-sip-off the same
-      // GET reports the usual disabled configuration (0x77: untrusted kexts, unrestricted
-      // filesystem, task_for_pid, dtrace and NVRAM).
-      if (a[0] == 1 /*CSR_SYSCALL_GET_ACTIVE_CONFIG*/ && a[1] && a[2] >= 4) {
-        uint32_t cfg = (darwin::g_macos_ssv && !darwin::g_macos_sip) ? 0x77u : 0;
-        *out = copy_out(a[1], &cfg, 4) ? Sys::ok(0) : Sys::fail(d::EFAULT_);
+    case B_csrctl: {
+      // XNU csrctl(op, useraddr, usersize): CHECK (0) reads a mask and returns 0 when every
+      // requested protection is allowed by the active config, EPERM otherwise;
+      // GET_ACTIVE_CONFIG (1) writes the active config. Both require usersize == 4.
+      // Real XNU with SIP enabled reports config=0 (all protections active); with
+      // --macos-sip-off it reports the usual disabled configuration 0x77 (untrusted kexts,
+      // unrestricted filesystem, task_for_pid, dtrace and NVRAM), and a disabled config
+      // also allows CSR_ALLOW_KERNEL_DEBUGGER (0x8) as XNU does.
+      if (a[0] != 0 /*CSR_SYSCALL_CHECK*/ && a[0] != 1 /*CSR_SYSCALL_GET_ACTIVE_CONFIG*/) {
+        *out = Sys::fail(d::ENOSYS_);
+        return true;
+      }
+      if (!a[1] || a[2] != 4) {
+        *out = Sys::fail(d::EINVAL_);
+        return true;
+      }
+      uint32_t cfg = (darwin::g_macos_ssv && !darwin::g_macos_sip) ? 0x77u : 0;
+      if (a[0] == 0) {
+        uint32_t mask = 0;
+        if (!copy_in(&mask, a[1], sizeof mask)) {
+          *out = Sys::fail(d::EFAULT_);
+          return true;
+        }
+        if ((cfg & (0x1u | 0x10u)) != 0) cfg |= 0x8u;  // UNTRUSTED_KEXTS/APPLE_INTERNAL allow debugger
+        *out = ((cfg & mask) == mask) ? Sys::ok(0) : Sys::fail(d::EPERM_);
       } else {
-        *out = Sys::fail(d::EPERM_);  // all protections on
+        *out = copy_out(a[1], &cfg, sizeof cfg) ? Sys::ok(0) : Sys::fail(d::EFAULT_);
       }
       return true;
+    }
     case B_audit_session_self: {
       shm::Hold change(audit_table()->changes);
       *out = Sys::ok(ipc::kobject_port(mig::Kobj::kAuditSession, static_cast<uint64_t>(proc::asid())));

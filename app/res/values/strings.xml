@@ -321,7 +321,7 @@
     <string name="settings_mac_capture_keys_needs_bridge">Needs the privileged bridge (Shizuku or Root) below. Until then Android keeps Win/Command, Alt-Tab, Ctrl-Space and other system shortcuts for itself.</string>
     <string name="settings_mac_capture_keys_off">Off: Android sees the keyboard first and keeps its system shortcuts. Turn on to give macOS Win/Command, Alt-Tab, Ctrl-Space and the rest through the privileged bridge below.</string>
     <string name="settings_mac_disable_sip">Disable System Integrity Protection (SIP)</string>
-    <string name="settings_mac_disable_sip_detail">Allows root to write the sealed system volume (/System, /usr, /bin, /sbin) and SIP-protected paths (/Library/Apple, XProtect), and reports SIP as disabled to csrctl. Restart macOS to take effect.</string>
+    <string name="settings_mac_disable_sip_detail">Allows root to write SIP-protected paths (/Library/Apple, XProtect) and reports SIP as disabled to csrctl. The sealed system volume stays read-only. Restart macOS to take effect.</string>
     <string name="mac_bar_handle_desc">Open Mac controls bar</string>
     <string name="settings_mac_resolution">Display resolution</string>
     <string name="settings_mac_resolution_auto_detail">Auto (%1$s)</string>

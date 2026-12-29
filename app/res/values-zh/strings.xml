@@ -323,7 +323,7 @@
     <string name="settings_mac_capture_keys_needs_bridge">需要开启下方的特权桥接（Shizuku 或 Root）。开启前，Win/Command、Alt-Tab、Ctrl-空格等系统快捷键仍由 Android 拦截。</string>
     <string name="settings_mac_capture_keys_off">已关闭：键盘先交给 Android，系统快捷键由 Android 处理。开启后通过下方的特权桥接，把 Win/Command、Alt-Tab、Ctrl-空格等交给 macOS。</string>
     <string name="settings_mac_disable_sip">关闭系统完整性保护（SIP）</string>
-    <string name="settings_mac_disable_sip_detail">允许 root 写入封闭的系统卷（/System、/usr、/bin、/sbin）以及 SIP 保护路径（/Library/Apple、XProtect），并向 csrctl 报告 SIP 已关闭。重启 macOS 后生效。</string>
+    <string name="settings_mac_disable_sip_detail">允许 root 写入 SIP 保护路径（/Library/Apple、XProtect），并向 csrctl 报告 SIP 已关闭；封闭的系统卷仍保持只读。重启 macOS 后生效。</string>
     <string name="mac_bar_handle_desc">展开 Mac 控制栏</string>
     <string name="settings_refresh">刷新率</string>
     <string name="settings_refresh_auto">自动</string>

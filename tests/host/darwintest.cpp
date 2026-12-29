@@ -179,7 +179,11 @@ void test_sealed_volume_and_times() {
   d::g_macos_sip = false;
   check(d::is_macos_sealed_guest_path("/System/Library/Frameworks"),
         "sealed path still classified on the macOS layout with SIP off");
-  check(!d::is_read_only_host_path(sealed), "sealed path writable with SIP off");
+  check(d::is_read_only_host_path(sealed), "sealed SSV stays read-only with SIP off");
+  uint32_t sealed_flags = 0;
+  check(d::read_guest_flags(sealed, -1, true, &sealed_flags, nullptr) == 0 &&
+            sealed_flags == 0x00080000u,
+        "sealed path keeps SF_RESTRICTED with SIP off");
   d::g_macos_sip = true;
 
   struct stat st{};

@@ -183,7 +183,7 @@ bool is_immutable_system_path(const char* host_path) {
   if (match("/usr/local", 10)) return false;
   // /Applications is a writable user tree on the Mac, as are the Data and
   // Hardware volumes mounted below /System. Keep their recorded metadata.
-  if (g_macos_ssv) return g_macos_sip && is_macos_sealed_guest_path(rel);
+  if (g_macos_ssv) return is_macos_sealed_guest_path(rel);
   return match("/System", 7) || match("/Applications", 13) || match("/usr", 4) ||
          match("/bin", 4) || match("/sbin", 5);
 }
@@ -306,8 +306,7 @@ constexpr const char* kCrtimeAttr = "user.idroid.crtime";
 // Where no creation time is kept: on a macOS guest the sealed System volume only (its
 // /Applications, Data and Hardware are writable), on iOS the immutable trees.
 static bool crtime_never_kept(const char* host_path) {
-  return g_macos_ssv ? g_macos_sip && is_macos_sealed_host_path(host_path)
-                     : is_immutable_system_path(host_path);
+  return g_macos_ssv ? is_macos_sealed_host_path(host_path) : is_immutable_system_path(host_path);
 }
 
 // The name the policy goes by: host_path, or the file's own name where that is a
@@ -377,8 +376,7 @@ bool get_guest_crtime(const char* host_path, int fd, bool follow, int64_t* sec, 
 
 int set_guest_acl(const char* host_path, int fd, bool follow, const void* data, size_t len) {
   if (len > kAclMaxSize) return EINVAL_;
-  if (g_macos_sip &&
-      (host_path ? is_macos_sealed_host_path(host_path) : is_macos_sealed_fd(fd))) return EROFS_;
+  if (host_path ? is_macos_sealed_host_path(host_path) : is_macos_sealed_fd(fd)) return EROFS_;
   char name[4096];
   if (const char* p = crtime_policy_path(host_path, fd, name, sizeof name); p && crtime_never_kept(p)) return 0;
   struct ::stat st;
@@ -494,14 +492,14 @@ void whole_second_times(struct ::stat& st) {
 }
 
 void sealed_volume_times(const char* host_path, struct ::stat& st) {
-  if (g_macos_sip && is_macos_sealed_host_path(host_path)) whole_second_times(st);
+  if (is_macos_sealed_host_path(host_path)) whole_second_times(st);
 }
 
 bool (*g_read_only_folders)() = nullptr;
 bool (*g_on_attached_volume)(const char* host_path) = nullptr;
 
 bool is_read_only_host_path(const char* host_path) {
-  return host_path && ((g_macos_sip && is_macos_sealed_host_path(host_path)) ||
+  return host_path && (is_macos_sealed_host_path(host_path) ||
                        (g_on_attached_volume && g_on_attached_volume(host_path)));
 }
 
@@ -521,7 +519,7 @@ namespace {
 
 bool is_read_only_fd(int fd) {
   if (fd < 0) return false;
-  if (g_macos_sip && is_macos_sealed_fd(fd)) return true;
+  if (is_macos_sealed_fd(fd)) return true;
   // Only while a volume is attached or an attach's or eject's hidden folder may be there.
   if (!g_read_only_folders || !g_on_attached_volume || !g_read_only_folders()) return false;
   return fd_on_attached_volume(fd);
@@ -544,7 +542,7 @@ int read_guest_flags(const char* host_path, int fd, bool follow, uint32_t* flags
       }
     }
   }
-  if (g_macos_sip && p && is_macos_sealed_host_path(p)) {
+  if (p && is_macos_sealed_host_path(p)) {
     *flags = 0x00080000u;  // SF_RESTRICTED
     return 0;
   }

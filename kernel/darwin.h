@@ -191,9 +191,10 @@ ssize_t get_guest_acl(const char* host_path, int fd, bool follow, void* data, si
 void lower_guest_crtime(const char* host_path, int fd, const struct ::timespec& old_ctime, bool follow = true);
 // True when running a macOS guest whose immutable System trees carry SF_RESTRICTED.
 extern bool g_macos_ssv;
-// Whether macOS System Integrity Protection is enforced: the sealed System volume is
-// read-only and SIP-protected Data paths reject writes. --macos-sip-off clears it while
-// keeping the macOS SSV layout (g_macos_ssv) intact.
+// Whether macOS System Integrity Protection is enforced: SIP-protected Data paths reject
+// writes and csrctl reports no disabled protections. The sealed System volume stays
+// read-only with SF_RESTRICTED metadata as an SSV property (g_macos_ssv), as on real macOS
+// with SIP disabled but authenticated-root still enabled.
 extern bool g_macos_sip;
 // True when a guest path, host path, or open fd targets the read-only sealed macOS System
 // volume (/System outside its writable Data and Hardware mounts, /usr, /bin, /sbin).
