@@ -1,0 +1,246 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E7=8E=8B=E6=9E=97=E4=BC=9F?= <wanglinwei@vivo.com>
+Date: Wed, 30 Dec 2026 14:56:16 +0800
+Subject: [PATCH] Runtime: do not enable rasterization-order attachment access
+ on a driver with RasterOrderWrites
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The driver-bug row RasterOrderWrites (Qualcomm's proprietary driver) marks that
+an in-place colour read does not see what an earlier draw wrote through a
+pipeline without the flag. Measurements on an Adreno 850 at 0x8037b007 show
+the extension's ordering is unusable within one draw too: in a one-colour pass
+of one-pixel scissors, one draw of 64 overlapping instances or 64 overlapping
+triangles reading the colour in place missed earlier fragments' colour in
+46,060 of 46,080 texels, with one and with two subpasses, and a by-region
+barrier before each read missed them in one subpass. iDroid's iOS list
+scrolling showed black rectangular blobs at rounded card corners from Core
+Animation's in-place instanced draws until the extension was hidden.
+
+Gate VK_EXT_rasterization_order_attachment_access and its feature off in
+floor::GROUPS on devices whose DriverBug list holds RasterOrderWrites, so
+Capabilities::raster_order is false there and the render encoder takes the
+existing split path: draws that fetch in place are split into their instances
+and primitives, with a barrier before each piece and a restart where an
+ordinary draw came between. Record the Adreno 850 result in the driver-bug row,
+add a floor test, and update the runtime README.
+
+RUNTIME_VERSION 2751.
+
+Upstream-Status: Pending
+Co-Authored-By: MOSS
+Signed-off-by: 王林伟 <wanglinwei@vivo.com>
+---
+ crates/metal2vulkan-runtime/README.md         | 23 +++++++----
+ .../metal2vulkan-runtime/src/driver_bugs.rs   | 16 ++++++--
+ crates/metal2vulkan-runtime/src/floor.rs      | 32 ++++++++++-----
+ .../metal2vulkan-runtime/src/tests/floor.rs   | 41 ++++++++++++++++++-
+ crates/metal2vulkan/src/cache/mod.rs          |  2 +-
+ 5 files changed, 88 insertions(+), 26 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/README.md b/crates/metal2vulkan-runtime/README.md
+index 1cbef8e714f3d537fe0fd9c5883108d9a409b79e..8ef2192a83fc14a37d51541452b47c4640cfa7f8 100644
+--- a/crates/metal2vulkan-runtime/README.md
++++ b/crates/metal2vulkan-runtime/README.md
+@@ -10053,12 +10053,16 @@ cache is answered compile-required on both.
+   reads none takes no flag in that subpass. A fragment reading an input attachment then sees
+   colour writes from earlier primitives of the same draw at its pixel, and from every earlier draw
+   of the pass, so such a read records no barrier for them: a pass records one at its first draw
+-  that reads a colour it cleared, whose clear no fragment wrote, and no other. Qualcomm's driver
+-  is the exception, by the driver-bug row `floor::DriverBug::RasterOrderWrites`: on an Adreno 840
+-  (512.842.3) such a read missed what an earlier draw wrote through a pipeline without the flag,
+-  which Vulkan orders before it. There, where Metal orders the read after such a draw's write of
+-  the colour it reads, the pass records the by-region barrier before it. The row holds every
+-  version of that driver; Mesa's Turnip has none. The no inputs form takes neither flag.
++  that reads a colour it cleared, whose clear no fragment wrote, and no other. Qualcomm's
++  proprietary driver enables neither flag, by the driver-bug row
++  `floor::DriverBug::RasterOrderWrites`: on an Adreno 840 (512.842.3) such a read missed what an
++  earlier draw wrote through a pipeline without the flag, which Vulkan orders before it, and on
++  an Adreno 850 (0x8037b007) one draw of overlapping instances or primitives read in place missed
++  earlier fragments' colour in a one-colour pass of one-pixel scissors. There `raster_order` is
++  false, and a draw that reads in place is split into its instances and primitives, with a
++  by-region barrier before each piece and a restart where an ordinary draw came between, as on a
++  device without the extension. The row holds every version of that driver; Mesa's Turnip has
++  none. The no inputs form takes neither flag.
+   Each draw that reads so counts in `Metrics::attachment_in_place_reads`. Any other read of an
+   attachment of the pass takes the copy form above: a slot read beyond the fragment's own pixel,
+   of a view of another format, level, layer or components, of a format its image holds otherwise
+@@ -11922,7 +11926,7 @@ Presenting runs on the runtime's own device.
+ | `VK_EXT_attachment_feedback_loop_layout` | device, with the feedback loop | a draw's read of an attachment of its own pass through a texture, in the feedback layout (Render encoders) |
+ | `VK_EXT_attachment_feedback_loop_dynamic_state` | device, with the feedback loop | the loop's enable as every render pipeline's dynamic state, which each draw sets to the colour aspect where it reads an attachment through the loop and to none elsewhere (Render encoders) |
+ | `VK_KHR_dynamic_rendering_local_read` | device, with the feedback loop | a by-region barrier inside a dynamic rendering, which orders a draw's read through the loop at its fragments' own pixels after the draws before it, and before a later draw's write where the reading draw writes no colour, the rendering not ended (Render encoders) |
+-| `VK_EXT_rasterization_order_attachment_access` | device, without the feedback loop, where colour access is reported | the own inputs subpass's and its input-reading pipelines' rasterization-order colour flags, which order an in-place read after the colour writes of earlier primitives of its own draw (Attachment reads, below) |
++| `VK_EXT_rasterization_order_attachment_access` | device, without the feedback loop, where colour access is reported and the driver is not one of floor::DriverBug::RasterOrderWrites | the own inputs subpass's and its input-reading pipelines' rasterization-order colour flags, which order an in-place read after the colour writes of earlier primitives of its own draw (Attachment reads, below) |
+ | `VK_EXT_shader_tile_image` | device, with the feedback loop, where listed with its colour read and coherent reads accelerated | a fragment function's colour read (`[[color(n)]]`) in place through the attachment's tile image, coherent, through the colour read feature below (Attachment reads, below) |
+ | `VK_KHR_unified_image_layouts` | device, where listed with its feature | every image kept in the general layout, through the unified-layout feature below (Image layouts, below) |
+ | `VK_KHR_vertex_attribute_divisor` | device, where listed | a vertex layout stepped per instance at a rate above 1, through the step-rate feature below |
+@@ -12409,8 +12413,9 @@ three extensions.
+ | `dynamicRenderingLocalRead` | `VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR` | a barrier inside a dynamic rendering, by region, before a read through the loop at the fragments' own pixels, and before a write after one |
+ 
+ On a device without the feedback loop that lists `VK_EXT_rasterization_order_attachment_access`
+-and reports the feature below, device creation enables the extension and that feature, never the
+-extension's depth and stencil features (`floor::Capabilities::raster_order`): the own inputs
++and reports the feature below, and whose driver is not one of the driver-bug row
++`floor::DriverBug::RasterOrderWrites`, device creation enables the extension and that feature,
++never the extension's depth and stencil features (`floor::Capabilities::raster_order`): the own inputs
+ subpass takes `VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT` and its
+ pipelines the matching colour-blend flag, so an in-place colour read sees the colour writes of
+ earlier primitives of its own draw at its pixel, as Metal orders a `[[color(n)]]` read (Render
+diff --git a/crates/metal2vulkan-runtime/src/driver_bugs.rs b/crates/metal2vulkan-runtime/src/driver_bugs.rs
+index 53f166ee29dfa8e06f38ce88a37f667dd3ae7d6f..c86de937df0ff530b1f887faaa231df3e001d8e2 100644
+--- a/crates/metal2vulkan-runtime/src/driver_bugs.rs
++++ b/crates/metal2vulkan-runtime/src/driver_bugs.rs
+@@ -299,10 +299,18 @@ const ROWS: &[Row] = rows! {
+     // gave the colour from before it, at every texel of a 48x48 pass of two colours
+     // (`tests::in_place_reads`), and the right one with a by-region barrier before each. The
+     // repro's blended draws missed all 46,080 texels there, none with the barrier or with both
+-    // flags. Every other version is unmeasured. The range is the whole of the driver, as a
+-    // missed one draws a wrong picture and one too many costs a barrier. No fixed driver is
+-    // known. Mesa's Turnip, which drives the same GPUs, has an ID of its own and no row.
+-    // On an affected driver such a read records that barrier.
++    // flags. On an Adreno 850 at 0x8037b007, the repro's one-colour pass of one-pixel scissors
++    // missed 46,060 of 46,080 texels in one draw of 64 overlapping instances or 64 overlapping
++    // triangles that read in place and wrote back read + 1, in one subpass and in two, and with a
++    // by-region barrier before each read missed every texel in one subpass; its two-colour blended
++    // pass read both right, and the one-colour pass read right across draws with both flags or in
++    // two subpasses. iDroid's iOS list scrolling showed black rectangular corner blobs from
++    // Core Animation's in-place instanced draws until the feature was hidden on the phone. Every
++    // other version is unmeasured. The range is the whole of the driver, as a missed one draws a
++    // wrong picture and one too many costs splits. No fixed driver is known. Mesa's Turnip, which
++    // drives the same GPUs, has an ID of its own and no row. An affected driver does not enable
++    // the extension or its feature (`floor::GROUPS`), so in-place reads split their draws and pay
++    // barriers as on a device without them.
+     DriverBug {
+         bug: DriverBug::RasterOrderWrites,
+         driver: vk::DriverId::QUALCOMM_PROPRIETARY,
+diff --git a/crates/metal2vulkan-runtime/src/floor.rs b/crates/metal2vulkan-runtime/src/floor.rs
+index 0975cd020bbf6ccd8e5a59c9be2058e156162bc9..c9debc5abffb256ec1516587f7f4943a333559b5 100644
+--- a/crates/metal2vulkan-runtime/src/floor.rs
++++ b/crates/metal2vulkan-runtime/src/floor.rs
+@@ -1422,8 +1422,11 @@ fn coherent_tile_reads(device: &Queried) -> bool {
+ /// Every group, in the order device creation enables their extensions.
+ pub(crate) const GROUPS: &[Group] = &[
+     Group(ATTACHMENT_READ_EXTENSIONS, ATTACHMENT_READS, |_| true),
++    // Qualcomm's proprietary driver reads rasterization-order input attachments wrong enough to
++    // draw a wrong picture (`DriverBug::RasterOrderWrites`): neither the extension nor its
++    // feature is enabled there, and the encoder reads in place as on a device without them.
+     Group(RASTER_ORDER_EXTENSIONS, RASTER_ORDER, |device| {
+-        !coherent_tile_reads(device)
++        !coherent_tile_reads(device) && !device.driver_bugs.contains(&DriverBug::RasterOrderWrites)
+     }),
+     Group(BORDER_SWIZZLE_EXTENSIONS, BORDER_SWIZZLE, |_| true),
+     Group(BARYCENTRIC_EXTENSIONS, BARYCENTRICS, |_| true),
+@@ -1667,11 +1670,17 @@ pub enum DriverBug {
+     /// orders its input attachment reads in primitive order
+     /// (`VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT`) can
+     /// miss what an earlier draw of the pass wrote through a pipeline without the flag, which
+-    /// Vulkan orders before it. Measured on an Adreno 840 at 512.842.3; the row holds every other
+-    /// version too, where the fault is not measured. Where Metal orders such a read after such a
+-    /// write, the pass records one by-region barrier before it
+-    /// ([`Metrics::in_pass_barriers`](crate::Metrics::in_pass_barriers)), as on a device without
+-    /// [`Capabilities::raster_order`].
++    /// Vulkan orders before it, and an in-place read can miss an earlier overlapping instance or
++    /// primitive of its own draw. Measured on an Adreno 840 at 512.842.3 (0x8034a003), where the
++    /// repro's blended draws missed all 46,080 texels with the reader's flag alone and none with
++    /// both flags; on an Adreno 850 at 0x8037b007, where a one-colour pass of one-pixel scissors
++    /// missed 46,060 of 46,080 texels in one draw of 64 overlapping instances or 64 overlapping
++    /// triangles read in place, in one subpass and in two, and where a by-region barrier before
++    /// each read missed every texel in one subpass. The row holds every other version too, where
++    /// the fault is not measured. The device does not enable the extension or its feature
++    /// ([`Capabilities::raster_order`] is false) and reads in place as on a device without them:
++    /// draws that read in place are split into their instances and primitives, with a barrier
++    /// before each piece ([`Metrics::in_pass_barriers`](crate::Metrics::in_pass_barriers)).
+     RasterOrderWrites,
+     /// KosmicKrisp (`VK_DRIVER_ID_MESA_KOSMICKRISP`), every version: an indirect draw of patches of
+     /// more than one instance runs some of a later instance's patches on an earlier one's control
+@@ -2003,11 +2012,12 @@ pub struct Capabilities {
+     /// Where it is false, the encoder refuses that mode.
+     pub provoking_vertex_last: bool,
+     /// The device lacks coherent tile-image reads, lists [`RASTER_ORDER_EXTENSIONS`] and reports
+-    /// `rasterizationOrderColorAttachmentAccess`, which device creation then enables: a fragment
+-    /// function's `[[color(n)]]` read in place through an input attachment sees the colour writes
+-    /// of earlier primitives of its own draw at its pixel, as Metal orders it. Used whenever
+-    /// [`render_pass_inputs`](Self::render_pass_inputs) holds. Where it does not hold, such a read
+-    /// sees earlier draws alone (`PrecisionNote::UnorderedFetchWithinDraw`).
++    /// `rasterizationOrderColorAttachmentAccess`, and its driver is not one of
++    /// [`DriverBug::RasterOrderWrites`]; device creation then enables the extension and the
++    /// feature: a fragment function's `[[color(n)]]` read in place through an input attachment sees
++    /// the colour writes of earlier primitives of its own draw at its pixel, as Metal orders it.
++    /// Used whenever [`render_pass_inputs`](Self::render_pass_inputs) holds. Where it does not
++    /// hold, such a read sees earlier draws alone (`PrecisionNote::UnorderedFetchWithinDraw`).
+     pub raster_order: bool,
+     /// The colour attachments a pass of a device without the feedback loop may read as its own
+     /// input attachments, from the first: the least of the device's
+diff --git a/crates/metal2vulkan-runtime/src/tests/floor.rs b/crates/metal2vulkan-runtime/src/tests/floor.rs
+index cba2a6e78194c58117ee2acb513f04045d7a3338..1a2428d9a8e5d1bf0838c2c84a73ecb89ca702ab 100644
+--- a/crates/metal2vulkan-runtime/src/tests/floor.rs
++++ b/crates/metal2vulkan-runtime/src/tests/floor.rs
+@@ -2314,7 +2314,8 @@ fn the_readme_states_the_floor() {
+         .chain(RASTER_ORDER_EXTENSIONS.iter().map(|name| {
+             (
+                 name,
+-                "device, without the feedback loop, where colour access is reported",
++                "device, without the feedback loop, where colour access is reported and the \
++                 driver is not one of floor::DriverBug::RasterOrderWrites",
+             )
+         }))
+         .chain(TILE_IMAGE_EXTENSIONS.iter().map(|name| {
+@@ -2844,6 +2845,44 @@ fn raster_order_requires_colour_access_and_the_render_pass_path() {
+     check(&device, false);
+ }
+ 
++/// A device whose driver has the row `RasterOrderWrites` is not given the rasterization-order
++/// extension or feature: an Adreno 850 at 0x8037b007 missed colour from an earlier instance or
++/// primitive of its own draw in place, and the encoder splits such draws and orders each piece as
++/// on a device without the extension.
++#[test]
++fn raster_order_is_not_enabled_on_a_driver_with_raster_order_writes() {
++    use crate::floor::shader_enables;
++    let name = ash::ext::rasterization_order_attachment_access::NAME;
++    let mut device = at_the_floor();
++    device.extensions.push(name.to_owned());
++    device
++        .features
++        .raster_order
++        .rasterization_order_color_attachment_access = vk::TRUE;
++    let before = decide(&device).unwrap_or_else(|below| panic!("{below}"));
++    assert!(before.raster_order);
++    device.driver_bugs.push(DriverBug::RasterOrderWrites);
++    let after = decide(&device).unwrap_or_else(|below| panic!("{below}"));
++    assert!(!after.raster_order);
++    assert!(!after.extensions.contains(&name));
++    assert_eq!(
++        after
++            .features
++            .raster_order
++            .rasterization_order_color_attachment_access,
++        vk::FALSE
++    );
++    let enables = shader_enables(&after);
++    assert!(!enables
++        .features
++        .contains(&metal2vulkan::device::VkFeature::RasterizationOrderColorAttachmentAccess));
++    assert!(!enables
++        .extensions
++        .contains(&metal2vulkan::device::VkExtension::ExtRasterizationOrderAttachmentAccess));
++    assert!(!after.feedback_loop);
++    assert!(after.render_pass_inputs());
++}
++
+ #[test]
+ fn shader_tile_image_color_read_requires_coherent_acceleration_without_feedback_loop() {
+     let mut device = at_the_floor();
+diff --git a/crates/metal2vulkan/src/cache/mod.rs b/crates/metal2vulkan/src/cache/mod.rs
+index 4ff0a2423aec66403fd9785687c9e6e036486387..6e3b07bec057f717780ca818a8b312907115cda9 100644
+--- a/crates/metal2vulkan/src/cache/mod.rs
++++ b/crates/metal2vulkan/src/cache/mod.rs
+@@ -90,7 +90,7 @@ pub const ARTIFACT_FORMAT_VERSION: u32 = 669;
+ /// changes no behaviour, and then updates that hash alone with the commit saying why, or changes
+ /// behaviour and also bumps this version. The commit that bumps it says what changed; this comment
+ /// keeps no history.
+-pub const RUNTIME_VERSION: u32 = 2750;
++pub const RUNTIME_VERSION: u32 = 2751;
+ 
+ /// Writes a digest as lowercase hex.
+ pub(crate) fn write_hex(f: &mut fmt::Formatter<'_>, name: &str, hash: &Hash256) -> fmt::Result {
