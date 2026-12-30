@@ -460,6 +460,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             padZoomPrefs.registerOnSharedPreferenceChangeListener(padZoomChanged);
         getContext().getContentResolver().registerContentObserver(
                 Settings.Global.getUriFor("low_power"), false, saverObserver);
+        refreshDesktop();
         if (requestedHz > 0) applyRateNow();
     }
 
@@ -638,6 +639,29 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         draw();
     }
 
+    /** The window may have moved display, or come to fill it, or stopped. */
+    void windowModeChanged() {
+        if (refreshDesktop()) {
+            cancelTouches();
+            syncRotation();  // upright there, the display's way elsewhere
+        }
+    }
+
+    /**
+     * In a desktop window (DesktopWindow.onDesktop), where iOS is upright; elsewhere the
+     * display's rotation holds. Kept, as working it out reads the configuration.
+     */
+    private boolean desktop;
+
+    /** Works out desktop again: whether it changed. */
+    private boolean refreshDesktop() {
+        Context c = getContext();
+        boolean now = c instanceof android.app.Activity && DesktopWindow.onDesktop((android.app.Activity) c);
+        if (now == desktop) return false;
+        desktop = now;
+        return true;
+    }
+
     // Large displays can ignore the activity orientation request. Keep frames, touch
     // coordinates and sensor reports in the same orientation even in a wide window.
     void setPortraitLocked(boolean locked) {
@@ -651,6 +675,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int q = 0;
         if (!watch && !mac && !homeView && vision == null && remote == null && !portraitLocked) {
             Display d = getDisplay();
+            // A desktop window (DesktopWindow.onDesktop: Samsung DeX, or Android's desktop on a
+            // monitor) never turns with the display: its window is shaped to the device, which
+            // is held upright, not as a phone turned on its side because the monitor is wide.
+            if (desktop && width > 0 && height > 0) return 0;
             int rot = d != null ? d.getRotation() : Surface.ROTATION_0;
             q = rot & 3;
             boolean naturalLandscape = false;
@@ -3037,6 +3065,32 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
         if (remote != null) {
             int action = e.getActionMasked();
+            synchronized (lock) {
+                if (splashStart != 0) {
+                    if (up(SystemClock.uptimeMillis()) && splashFade == 0 && action == MotionEvent.ACTION_DOWN) {
+                        splashFade = SystemClock.uptimeMillis();
+                        post(this::keepMoving);
+                    }
+                    return true;
+                }
+            }
+            // A dark panel (tvOS put its display to sleep): the touch that finds it so presses
+            // the power button to wake it, instead of being dropped silently by showsIos().
+            if (action == MotionEvent.ACTION_DOWN && !panelOn) {
+                waking = true;
+                refreshControls();
+                wakingPressed = link != null && !lockGate.wantsAwake();
+                if (wakingPressed) link.key(PanelLink.USAGE_POWER, true);
+            }
+            if (waking) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    waking = false;
+                    refreshControls();
+                    if (wakingPressed && link != null) link.key(PanelLink.USAGE_POWER, false);
+                    wakingPressed = false;
+                }
+                return true;
+            }
             if (action == MotionEvent.ACTION_DOWN) {
                 requestUnbufferedDispatch(e);
                 flushTvTapRelease();

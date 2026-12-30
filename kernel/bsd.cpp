@@ -469,7 +469,7 @@ template<class F>
 int change_fd(int fd, F change) {
   {
     Hold hold(g_open_lock);
-    if (fd >= 0 && fd == g_collector_fd) {
+    if (fd >= 0 && (fd == g_collector_fd || fd == g_clock_fd)) {
       errno = EBADF;
       return -1;
     }
@@ -1792,7 +1792,12 @@ Sys do_fcntl(const uint64_t* a) {
           if (marked()) len -= suffix;
         }
       }
-      if (const char* prefix = cmd == 102 ? firmlink_mount(guest) : nullptr) {
+      guest[len] = '\0';
+      // Inside a chroot the name starts at the process's root, not at a volume's.
+      const bool inside_root = path::chrooted() && path::to_process_name(guest);
+      if (inside_root) len = strlen(guest);
+      const char* prefix = cmd == 102 && !inside_root ? firmlink_mount(guest) : nullptr;
+      if (prefix) {
         size_t offset = strlen(prefix);
         if (len + offset >= 1024) return Sys::fail(d::ENAMETOOLONG_);
         memmove(guest + offset, guest, len);
@@ -2478,7 +2483,9 @@ Sys do_getdirentries64(const uint64_t* a) {
           // A firmlink is kept as the folder it names.
           char host[path::kMax], named[path::kMax];
           const bool firm = path::is_data_firmlink(g) && !path::resolve(g, false, host, named);
-          note_inode_path(fsid, e.ino, firm ? named : g);
+          const char* kept = firm ? named : g;
+          note_inode_path(fsid, e.ino, kept);
+          if (e.type == DT_DIR) record_dir_path(fsid, e.ino, kept);
         }
       }
     }
@@ -3011,6 +3018,10 @@ void open_after_fork(bool child) {
       close(g_collector_fd);
       g_collector_fd = -1;
     }
+    if (g_clock_fd >= 0) {
+      close(g_clock_fd);
+      g_clock_fd = -1;
+    }
     // A concurrent dup3 may already have installed its pipe while the old
     // socket lingers. Only the child knows which slot it actually inherited.
     for (int fd : g_pending_pipe_dups) note_exec_pipe(fd);
@@ -3114,7 +3125,7 @@ Sys checked_truncate(const char* name, int64_t length) {
 bool is_open_receiver(int fd) {
   if (fd < fileport::kPrivate) return false;
   Hold hold(g_open_lock);
-  if (fd >= 0 && fd == g_collector_fd) return true;
+  if (fd == g_collector_fd || fd == g_clock_fd) return true;
   for (int pending : g_pending_opens)
     if (pending == fd) return true;
   return false;
