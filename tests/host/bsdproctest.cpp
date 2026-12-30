@@ -117,6 +117,13 @@ int host_pid_of(int32_t pid) {
   if (pid == 100 || pid == 200) return getpid();
   return 0;
 }
+bool image_of(int32_t pid, char* path, size_t cap, ExecImage* out) {
+  if (!path_of(pid, path, cap)) return false;
+  *out = {};
+  if (pid == 200)
+    for (unsigned i = 0; i < sizeof out->uuid; ++i) out->uuid[i] = i + 1;
+  return true;
+}
 bool path_of(int32_t pid, char* out, size_t cap) {
   if (pid == 100) {
     snprintf(out, cap, "/Applications/TestApp.app/TestApp");
@@ -220,7 +227,7 @@ namespace trap {
 Sys proc_info(Ctx&, const uint64_t* a);
 Sys proc_info_extended_id(Ctx& c, const uint64_t* a);
 
-int32_t volume_dev(const char*, bool*) { return -1; }
+int32_t volume_dev(const char*, uint64_t*, bool) { return -1; }
 bool is_open_receiver(int) { return false; }
 bool net_is_internal_fd(int) { return false; }
 bool entitlement(const char* path, const char* key, char*, size_t) {
@@ -352,6 +359,10 @@ void test_pidinfo() {
 
   uint8_t uniq[56] = {};
   check(!call_proc(2, 200, 17, 0, uniq, sizeof uniq).err, "PROC_PIDUNIQIDENTIFIERINFO succeeds");
+  uint8_t combined[192] = {};
+  check(!call_proc(2, 200, 18, 0, combined, sizeof combined).err, "BSDINFOWITHUNIQID succeeds");
+  for (unsigned i = 0; i < 16; ++i)
+    check(uniq[i] == i + 1 && combined[136 + i] == uniq[i], "both flavors report the target UUID");
   uint64_t uid64 = 0, puniq64 = 0;
   int32_t ver = 0;
   memcpy(&uid64, uniq + 16, 8);

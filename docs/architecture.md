@@ -468,6 +468,12 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   and embeds the DNS, location, cellular, IPA inbox, Home Screen readiness, and orientation
   lock bridges. Process-tree hook injection runs through `/usr/lib/launchdhook-idroid.dylib`
   (loaded into PID 1 by `ikernel`) and `/usr/lib/SystemHook-idroid.dylib`.
+  RootHide's root and mobile come with a default password, and so does rootless's mobile (its
+  root is locked). The app looks for it in the bootstrap's `etc/master.passwd`
+  (`BootstrapAccounts.java`), warns before it starts such a system, and writes another one there;
+  the daemon makes the account databases again from that file as it starts, or at once on
+  `bootstrap.accounts`. A database has the time of the file it was made from. While one is older
+  than the file, the change is not in effect: Settings says so, and the daemon does not start SSH.
 - **IPA installer (`InstallActivity.java`, `Installer.java`, `guest/installer/`).** Sharing
   or opening an `.ipa` with iDroid ("Install in iOS") unpacks the `.app` into an inbox in
   the root; `idroid-daemon` (embedding `guest/installer/idroid-installd.m`)
@@ -777,7 +783,8 @@ The panel maps the advertised services to a small ATT table on LE handle
 2, separate from the temporary Classic pairing handle. The socket carries
 one ATT packet per message. The bearer uses MTU 23 and supports reads,
 writes with response and notifications (up to 20 bytes per write or
-notification). Characteristic values come from Android GATT callbacks.
+notification). A value of 22 bytes or more is read in parts (Read Blob), all
+from one read of the peripheral. Characteristic values come from Android GATT callbacks.
 After a reconnect, cached accesses to reassigned handles and repeated
 service/characteristic UUID pairs require fresh discovery.
 The panel drops the client on loss of focus, disconnect, reset, a stalled
@@ -927,7 +934,7 @@ and malformed names. A standalone guest does not run the system daemons.
 | `guest/location/` | location daemon: the host's fixes to `locationd` as a simulated location (`scripts/build-location.sh`) |
 | `guest/airdrop/` | AirDrop window adapter: collects what the share sheet shares and hands it to Android's Quick Share through `GuestAirDrop` (`scripts/build-installer.sh`) |
 | `guest/maps/` | Maps widget snapshot adapter: MapKit draws in-process so Home Screen widgets are not a black surface (`scripts/build-installer.sh`) |
-| `guest/panel/` | Core Motion plugin that publishes Android sensor samples to iOS (`idroid-sensors.dylib`), and what SpringBoard draws on a screen that no iPhone has: the status bar and Dynamic Island in line with the camera hole, the Home Screen's layout and icon editing (`idroid-status-bar.dylib`) (`scripts/build-installer.sh`) |
+| `guest/panel/` | Core Motion plugin that publishes Android sensor samples to iOS (`idroid-sensors.dylib`), and what SpringBoard draws on a screen that no iPhone has: the status bar and Dynamic Island in line with the camera hole, the Home Screen's layout, icon editing, and the icon and widget views it keeps while its pages move (`idroid-status-bar.dylib`) (`scripts/build-installer.sh`) |
 | `guest/share/` | IPA share sheet, Install app, and read-only Android folder in Files (`scripts/build-installer.sh`) |
 | `gpu/` | hardware rendering: `gpu-host`, patches to `reims-vgpu` and `metal2vulkan`, Metal bundle compat stubs, device records, tests & perf scripts ([gpu/README.md](../gpu/README.md)) |
 | `app/` | the Android app (`dev.idroid.panel`, plain Java + JNI) |
