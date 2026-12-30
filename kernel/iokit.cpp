@@ -1397,16 +1397,19 @@ void size_disk() {
   struct statfs hs{};
   statfs(hp, &hs);
   const uint64_t size = static_cast<uint64_t>(hs.f_blocks) * hs.f_bsize;
+  constexpr uint64_t kIscSize = 512ull << 20;  // a Mac's iSC partition, its disk and volumes: their own
   int whole_disk = -1;
-  uint64_t top = 0;
+  uint64_t top = 0, partitions_end = 0;
   for (size_t i = 0; i < g_nodes.size(); ++i) {
     auto& n = g_nodes[i];
     if (n.id > top) top = n.id;
     if (n.cls != "IOMedia" && n.cls != "AppleAPFSMedia" && n.cls != "AppleAPFSVolume") continue;
     if (n.cls == "IOMedia" && conforms(n, "AppleAPFSMedia") && identity::homeview() && !formatted_container())
       std::erase(n.chain, "AppleAPFSMedia");
+    const Value* base = n.props.get("Base");
+    if (base) partitions_end = std::max(partitions_end, base->num + size);
     for (auto& kv : n.props.dict)
-      if (kv.first == "Size") kv.second.num = size;
+      if (kv.first == "Size" && kv.second.num != kIscSize) kv.second.num = size;
     if (whole_disk < 0 && n.cls == "IOMedia") {
       const Value* bsd = n.props.get("BSD Name");
       const Value* whole = n.props.get("Whole");
@@ -1414,6 +1417,10 @@ void size_disk() {
         whole_disk = static_cast<int>(i);
     }
   }
+  // A Mac's disk0 holds its partitions, which say where they start.
+  if (whole_disk >= 0 && partitions_end)
+    for (auto& kv : g_nodes[whole_disk].props.dict)
+      if (kv.first == "Size") kv.second.num = partitions_end;
   // spaceattributiond resolves the boot container's root disk size by walking up parents
   // in IOService for an IOBlockStorageDevice and then down to its child IOMedia ("Size").
   // Ensure existing registries also sit the whole physical disk beneath one.
@@ -3001,8 +3008,9 @@ void frame_info_tell(uint32_t swap, uint64_t glass_ns, uint64_t lead_ns, uint64_
       if (g_adaptive_phase && g_glass_lead_us < 0)
         f.phase.observe(glass_ns, period, f.lead_ns, slack, valid);
       if (log_on(Log::kFrames))
-        logf("frame phase: swap %u slack %d us period %llu us valid %d transit %u us", swap, slack / 1000,
-             (unsigned long long)interval / 1000, valid, static_cast<uint32_t>(delivery) / 1000);
+        logf("frame phase: swap %u slack %d us period %llu us valid %d transit %u us age %u us gpu_lead %u us", swap,
+             slack / 1000, (unsigned long long)interval / 1000, valid, static_cast<uint32_t>(delivery) / 1000,
+             static_cast<uint32_t>(delivery >> 32) / 1000, static_cast<uint32_t>(f.pace.gpu_lead_ns() / 1000));
     }
     const uint64_t lead = g_glass_lead_us >= 0 ? static_cast<uint64_t>(g_glass_lead_us) * 1000 : f.phase.lead(f.lead_ns);
     when = mach_time_of(glass_ns > lead ? glass_ns - lead : glass_ns);
@@ -4798,7 +4806,7 @@ void ambient_light_from_host(HidService& d, double x, double y, double z, uint64
   q.e.size = sizeof q.e;
   q.e.type = 12;  // kIOHIDEventTypeAmbientLightSensor
   q.e.options = kHidOptAbsolute;
-  q.e.level = y < 0 ? 0 : y > 1e6 ? 1000000u : static_cast<uint32_t>(y);
+  q.e.level = !(y > 0) ? 0 : y > 1e6 ? 1000000u : static_cast<uint32_t>(y);
   q.e.color_space = 1;
   q.e.color[0] = x;
   q.e.color[1] = y;
@@ -4806,9 +4814,13 @@ void ambient_light_from_host(HidService& d, double x, double y, double z, uint64
   q.e.illuminance = y;
   // McCamy's approximation, from the chromaticity.
   const double sum = x + y + z;
-  if (sum > 0) {
-    const double n = (x / sum - 0.3320) / (0.1858 - y / sum);
-    q.e.color_temperature = ((449 * n + 3525) * n + 6823.3) * n + 5520.33;
+  if (std::isfinite(sum) && sum > 0) {
+    const double denom = 0.1858 - y / sum;
+    if (std::fabs(denom) > 1e-6) {
+      const double n = (x / sum - 0.3320) / denom;
+      const double cct = ((449 * n + 3525) * n + 6823.3) * n + 5520.33;
+      if (std::isfinite(cct) && cct > 0) q.e.color_temperature = cct;
+    }
   }
   hid_enqueue(d, &q, sizeof q);
 }
@@ -7274,7 +7286,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       const Node& n = g_nodes[conn->node];
       // APFSExtendedSpaceInfo: AppleAPFSContainer's selector 8 answers a dictionary of the
       // container (by its disk's BSD name) and of each volume, as APFS.framework reads it on a
-      // Mac. One host file system holds every volume: its use is all the Data volume's.
+      // Mac. One host file system holds every volume: its use is all the Data volume's. A disk
+      // of another size (a Mac's iSC one, see size_disk) is its own, with nothing used.
       if (n.cls != "AppleAPFSContainer" || selector != 8 || n.parent < 0) {
         ILOG(kMissing, "io_connect_method_var_output %s selector %u", n.cls.c_str(), selector);
         out.ret = kIOReturnUnsupported;
@@ -7285,7 +7298,10 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       path::resolve("/private/var", true, hp);
       struct statfs hs{};
       statfs(hp, &hs);
-      const uint64_t size = uint64_t{hs.f_blocks} * hs.f_bsize, free = uint64_t{hs.f_bavail} * hs.f_bsize;
+      const uint64_t host = uint64_t{hs.f_blocks} * hs.f_bsize;
+      const Value* own = g_nodes[n.parent].props.get("Size");
+      const uint64_t size = own ? own->num : host;
+      const uint64_t free = size == host ? uint64_t{hs.f_bavail} * hs.f_bsize : size;
       Value info, cont;
       info.t = cont.t = Value::kDict;
       uint64_t volumes = 0;

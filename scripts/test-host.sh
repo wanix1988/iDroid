@@ -27,6 +27,7 @@ PREBUILT_TESTS="
   displaygeometrytest
   displayreleasetest
   displayrelaytest
+  statusmemtest
   gpuperftest
   iokittest
   isacompattest
@@ -39,6 +40,7 @@ PREBUILT_TESTS="
   mutexslottest
   objectlisttest
   pathtest
+  protectedreadtest
   proclifecycle
   procsignaltest
   airdropenvtest
@@ -98,6 +100,7 @@ HOST_TESTS="
   memobjsparsetest
   memobjsnapshotpintest
   memobjsharedsnapshottest
+  protectedreadtest
   identitytest
   deviceidtest
   iokittest
@@ -174,6 +177,7 @@ HOST_TESTS="
   displaygeometrytest
   displayreleasetest
   displayrelaytest
+  statusmemtest
   keygrabtest
   scalertransfertest
   clipboardrestoretest
@@ -319,6 +323,7 @@ if [ -x "$CXX" ]; then
   link_test memobjsparsetest tests/host/memobjsparsetest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
   link_test memobjsnapshotpintest tests/host/memobjsnapshotpintest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
   link_test memobjsharedsnapshottest tests/host/memobjsharedsnapshottest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
+  link_syscall_test protectedreadtest -Wl,--wrap=read,--wrap=readv,--wrap=pread,--wrap=preadv
   link_test identitytest   tests/host/identitytest.cpp "$OBJ/identity.o" "$OBJ/path.o" "$OBJ/darwin.o"
   link_test deviceidtest   tests/host/deviceidtest.cpp "$OBJ/device_id.o" "$OBJ/path.o" "$OBJ/darwin.o"
   link_test iokittest      tests/host/iokittest.cpp "$OBJ/iokit.o" "$OBJ/device_id.o" "$OBJ/path.o" "$OBJ/darwin.o" "$OBJ/shm.o" "$OBJ/counter.o" "$OBJ/log.o"
@@ -386,6 +391,7 @@ if [ -x "$CXX" ]; then
   link_test semopentest    tests/host/semopentest.cpp "$OBJ/bsd_fs.o" "$OBJ/path.o" "$OBJ/darwin.o" "$OBJ/shm.o" "$OBJ/counter.o" "$OBJ/proc.o" "$OBJ/cred.o" "$OBJ/commpage.o"
   link_test freadlinktest  tests/host/freadlinktest.cpp "$OBJ/bsd_fs.o" "$OBJ/path.o" "$OBJ/darwin.o" "$OBJ/shm.o" "$OBJ/counter.o" "$OBJ/proc.o" "$OBJ/cred.o" "$OBJ/commpage.o"
   link_test displayrefreshtest tests/host/displayrefreshtest.cpp
+  link_test statusmemtest tests/host/statusmemtest.cpp
   link_test displaygatetest tests/host/displaygatetest.cpp
   link_test displayeventstest tests/host/displayeventstest.cpp
   # The app's display code, included whole; section GC drops its JNI entry points, and the
@@ -792,6 +798,10 @@ if [ "$TARGET" = local ] && [ ! -x build/host/semopentest ]; then
     tests/host/semopentest.cpp kernel/bsd_fs.cpp kernel/path.cpp kernel/darwin.cpp \
     kernel/shm.cpp kernel/counter.cpp kernel/proc.cpp kernel/cred.cpp kernel/commpage.cpp \
     -o build/host/semopentest
+fi
+if [ "$TARGET" = local ] && [ ! -x build/host/statusmemtest ]; then
+  "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
+    tests/host/statusmemtest.cpp -o build/host/statusmemtest
 fi
 if [ "$TARGET" = local ] && [ ! -x build/host/freadlinktest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
