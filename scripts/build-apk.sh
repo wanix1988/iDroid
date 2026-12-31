@@ -240,6 +240,16 @@ fi
 # Gradle's release signing config (app/build.gradle.kts) reads build/debug.keystore with alias debug
 # and passphrase android. Normalize a fork keystore given by environment to that, so CI and local
 # builds keep using their fixed key.
+# A workstation's fixed key is kept outside the checkout in a private file
+# ($IDROID_SIGNING_ENV, default ~/.config/idroid/signing.env): ANDROID_KEYSTORE_PATH plus
+# ANDROID_KS_ALIAS/STOREPASS/KEYPASS, as .github/release-setup.md describes. CI sets them directly.
+if [ -z "${ANDROID_KEYSTORE_PATH:-}" ]; then
+  signing_env="${IDROID_SIGNING_ENV:-$HOME/.config/idroid/signing.env}"
+  if [ -r "$signing_env" ]; then
+    # shellcheck disable=SC1090
+    . "$signing_env"
+  fi
+fi
 KS="${ANDROID_KEYSTORE_PATH:-build/debug.keystore}"
 # Actions passes unset secrets as empty env vars; treat those like unset (defaults match gen-release-keystore.sh).
 KS_ALIAS="${ANDROID_KS_ALIAS:-}"

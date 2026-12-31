@@ -1,41 +1,76 @@
 # 自建仓库：签名 APK 与 Release
 
-官方 `tiann/iDroid` 用私有密钥签名；自建 fork 应使用**你自己的固定密钥**，这样每次 CI / 本地打包都能 `adb install -r` 覆盖安装。
+官方 `tiann/iDroid` 用私有密钥签名；本 fork 统一使用固定密钥库 **`wenix-android.jks`**，这样 CI、本机和家里电脑打出的 APK 都能互相 `adb install -r` 覆盖安装。
 
-## 1. 生成密钥库（只需一次）
+## 1. 固定签名密钥：`wenix-android.jks`
 
-Git Bash 或 Linux/macOS：
+仓库只认这一个签名密钥，**不要重新生成密钥库**，也不要在不同机器上分别运行 `scripts/gen-release-keystore.sh`（它生成的是另一把随机密钥，签名会不一致）。
+
+| 项目 | 值 |
+|------|----|
+| keystore 文件 | `wenix-android.jks`（私钥，保存在仓库外，妥善备份） |
+| 证书 DN | `CN=wang linwei` |
+| 证书 SHA-256 | `4b6dcfc3d51f20580b697ec49ee892a5ab536bef6107f045ab8259b50f384636` |
+| alias / 口令 | 与 GitHub Secrets `ANDROID_KS_ALIAS` / `ANDROID_KS_STOREPASS` / `ANDROID_KS_KEYPASS` 保持一致 |
+
+### 每台机器的本地配置
+
+把**同一个** `wenix-android.jks` 复制到本机和家里电脑（例如 `~/.config/idroid/wenix-android.jks`，权限 `600`），不要提交到仓库或公开网盘。
+
+创建权限为 `600` 的 `~/.config/idroid/signing.env`：
 
 ```sh
-scripts/gen-release-keystore.sh
+export ANDROID_KEYSTORE_PATH="$HOME/.config/idroid/wenix-android.jks"
+export ANDROID_KS_ALIAS="<与 GitHub Secret 相同>"
+export ANDROID_KS_STOREPASS="<与 GitHub Secret 相同>"
+export ANDROID_KS_KEYPASS="<与 GitHub Secret 相同>"
 ```
 
-会生成 `build/release.keystore`（默认别名 `debug`，口令 `android`）。脚本末尾会输出 **Base64**，用于 GitHub Secret。
+```sh
+chmod 600 ~/.config/idroid/signing.env ~/.config/idroid/wenix-android.jks
+```
 
-本地编译使用同一密钥：
+`scripts/build-apk.sh` 在环境没有设置 `ANDROID_KEYSTORE_PATH` 时会自动读取 `~/.config/idroid/signing.env`（也可用 `IDROID_SIGNING_ENV` 指定其他路径），并把 keystore 转换成 Gradle 使用的 `build/debug.keystore`：
 
 ```sh
-export ANDROID_KEYSTORE_PATH=build/release.keystore
-# 若改过口令：
-# export ANDROID_KS_STOREPASS=... ANDROID_KS_KEYPASS=... ANDROID_KS_ALIAS=...
 scripts/build-apk.sh
 ```
 
-Windows PowerShell（无 `base64 -w 0` 时）：
+如果暂时不想用配置文件，也可以手动导出同样的变量后再运行 `scripts/build-apk.sh`。
 
-```powershell
-scripts\gen-release-keystore.sh   # 在 Git Bash 中运行
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("build\release.keystore")) | Set-Clipboard
+### 构建后校验
+
+```sh
+apksigner verify --print-certs build/apk/idroid.apk |
+  grep -E 'certificate DN|certificate SHA-256'
+```
+
+应输出：
+
+```text
+CN=wang linwei
+4b6dcfc3d51f20580b697ec49ee892a5ab536bef6107f045ab8259b50f384636
 ```
 
 ## 2. GitHub Secrets（仓库 → Settings → Secrets and variables → Actions）
 
+仓库已配置以下 Secrets，值来自 `wenix-android.jks` 和上面的 `signing.env`：
+
 | Secret | 必填 | 说明 |
 |--------|------|------|
-| `ANDROID_KEYSTORE` | 是 | `release.keystore` 的 Base64（**单行**，无空格） |
-| `ANDROID_KS_STOREPASS` | 否 | 密钥库口令（默认 `android` 可不设） |
-| `ANDROID_KS_KEYPASS` | 否 | 密钥口令（默认同 storepass） |
-| `ANDROID_KS_ALIAS` | 否 | 别名（默认 `debug`） |
+| `ANDROID_KEYSTORE` | 是 | `wenix-android.jks` 的 Base64（**单行**，无空格） |
+| `ANDROID_KS_STOREPASS` | 是 | keystore 口令 |
+| `ANDROID_KS_KEYPASS` | 是 | 私钥口令 |
+| `ANDROID_KS_ALIAS` | 是 | 别名（当前为 `key0`） |
+
+更新 `ANDROID_KEYSTORE` 时不要打印密钥内容，直接通过标准输入写入：
+
+```sh
+base64 < /path/to/wenix-android.jks | tr -d '\n' |
+  gh secret set ANDROID_KEYSTORE -R wanix1988/iDroid
+```
+
+`.github/workflows/apk.yml` 会把 `ANDROID_KEYSTORE` 解码成 `build/debug.keystore` 后交给 `scripts/build-apk.sh`，因此 CI 与本地使用同一签名。
 
 ## 3. Fork 的 Mac 构建 runner（可选）
 
@@ -77,4 +112,4 @@ git push origin v0.12.1
 
 ## 5. 与官方 APK 无关
 
-你已卸载官方包；之后只安装**同一 `ANDROID_KEYSTORE`** 签名的构建即可互相覆盖。不要混用官方发行版与自建密钥。
+之后只安装**同一 `ANDROID_KEYSTORE`**（即 `wenix-android.jks`）签名的构建即可互相覆盖。不要混用官方发行版或旧 `CN=iDroid release` 密钥，旧密钥已不再使用。
