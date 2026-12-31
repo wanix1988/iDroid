@@ -3,7 +3,8 @@
 # commit, and start the APK workflow at that tag to build and publish the signed release.
 #
 # Pushes made with GITHUB_TOKEN do not start other workflows, so the APK workflow is dispatched
-# explicitly after the tag exists.
+# explicitly after the tag exists. SYNC_TOKEN is a token with repo and workflow scopes: GITHUB_TOKEN
+# cannot push a merge that updates upstream workflow files (.github/workflows/).
 name: Sync upstream tag
 
 on:
@@ -28,6 +29,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
 
       - name: Sync upstream tag and start APK release
         env:
@@ -62,11 +64,17 @@ jobs:
               exit 1
             fi
           fi
-          git push origin HEAD:main
+          if ! git push origin HEAD:main; then
+            echo "::error::pushing main failed; check that SYNC_TOKEN has repo and workflow scopes" >&2
+            exit 1
+          fi
 
           if [ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
             git tag -f "$TAG" HEAD
-            git push origin "refs/tags/$TAG"
+            if ! git push origin "refs/tags/$TAG"; then
+              echo "::error::pushing tag $TAG failed; check that SYNC_TOKEN has repo and workflow scopes" >&2
+              exit 1
+            fi
           fi
 
           ACTIVE=$(gh run list --workflow apk.yml --limit 50 --json headBranch,status |
