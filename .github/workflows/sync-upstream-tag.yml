@@ -70,11 +70,10 @@ jobs:
           fi
 
           if [ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
-            git tag -f "$TAG" HEAD
-            if ! git push origin "refs/tags/$TAG"; then
-              echo "::error::pushing tag $TAG failed; check that SYNC_TOKEN has repo and workflow scopes" >&2
-              exit 1
-            fi
+            # Through the API with GITHUB_TOKEN: a push with SYNC_TOKEN would start the APK
+            # workflow on its own and race the explicit dispatch below.
+            gh api "repos/$GH_REPO/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$(git rev-parse HEAD)" >/dev/null
           fi
 
           ACTIVE=$(gh run list --workflow apk.yml --limit 50 --json headBranch,status |
