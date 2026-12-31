@@ -71,6 +71,8 @@ git push origin v0.12.1
 
 也可在 Actions 页手动 **Run workflow → APK**（`workflow_dispatch`）。
 
+`.github/workflows/sync-upstream-tag.yml` 每小时检查一次 `tiann/iDroid` 的 `main` 上最新且已合入的 `v*` tag。该 tag 尚无 Release 时，它会先把 upstream `main` 合入本 fork 的 `main`、把 tag 指向合并后的 `main` 提交，再显式触发 `apk.yml` 在该 tag 上构建并用 `ANDROID_KEYSTORE` 发布正式版。也可以在 Actions 页手动运行 **Sync upstream tag**。
+
 ## 5. 与官方 APK 无关
 
 你已卸载官方包；之后只安装**同一 `ANDROID_KEYSTORE`** 签名的构建即可互相覆盖。不要混用官方发行版与自建密钥。
