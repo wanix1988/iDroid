@@ -54,7 +54,10 @@ plain() {
 }
 # A patch without what follows a hunk's line numbers: the name of the function it is in, which
 # depends on the git that wrote it (its diff drivers), not on the change.
-hunks() { sed 's/^\(@@ -[0-9,]* +[0-9,]* @@\).*/\1/'; }
+hunks() {
+    sed -e '/^index [0-9a-f]*\.\.[0-9a-f]*/d' \
+        -e 's/^\(@@ -[0-9,]* +[0-9,]* @@\).*/\1/'
+}
 # has_patches DIR: succeeds if DIR contains at least one *.patch entry (including dotfiles/symlinks).
 has_patches() {
     local f

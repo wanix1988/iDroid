@@ -32,6 +32,7 @@ final class Kernel {
      * (also its idle pill): --dynamic-island's mode.
      */
     static final String DYNAMIC_ISLAND = "dynamic_island_mode";
+    static final String HOME_CORES = "home_cores";
     private static final String DEFAULT_PAD_SERIAL = "F2LXJ0NN0J31";
     private static final String DEFAULT_MAC_SERIAL = "C02MAC00IDRD";
     private static final String DEVICE_IDENTITY_PATH = "private/var/db/idroid/device-identity";
@@ -145,6 +146,11 @@ final class Kernel {
 
     private static State boot(Context c, boolean safe) {
         if (!hasFirmware(c)) return State.NO_FIRMWARE;
+        // The images of an install the app ended in, after its root was in place.
+        Device booted = Device.current(c);
+        File firmware = new File(booted.home(c), "firmware");
+        if (FirmwareInstall.cleanupPending(firmware))
+            new Thread(() -> FirmwareInstall.finishCleanup(booted, firmware), "firmware cleanup").start();
         if (Device.current(c) == Device.PHONE) GuestAirDrop.start(c);
         if (process != null && process.isAlive()) {
             if (Device.current(c).wifiBridge()) WifiLink.start(c);
@@ -357,6 +363,9 @@ final class Kernel {
                     prefs.edit().putInt("boot-scale", scale).commit();
                 else Log.w(TAG, "could not refresh MobileGestalt scale");
             }
+            // Leave safe mode, custom programs and developer CPU placement alone.
+            if (!safe && program.isEmpty() && !customArgs && panelPrefs.getBoolean(HOME_CORES, false))
+                cmd.add("--home-cores");
             if (display != null && !PhoneDisplay.overrides(extra)) {
                 cmd.add("--phone-display");
                 cmd.add(display.spec());
@@ -1352,6 +1361,15 @@ final class Kernel {
         sb.append(SERIAL_FIRST.charAt(rng.nextInt(SERIAL_FIRST.length())));
         for (int i = 1; i < 12; i++) sb.append(SERIAL_CHARS.charAt(rng.nextInt(SERIAL_CHARS.length())));
         return sb.toString();
+    }
+
+    /** Whether a boot with what is set now would do the rebuilding of icons that is asked for. */
+    static boolean rebuildsIcons(Context c) {
+        File home = home(c);
+        java.util.List<String> gpu = Gpu.cpuChosen(c)
+                ? java.util.Collections.emptyList() : java.util.Arrays.asList("--gpu", "socket");
+        return IconCache.eligible(Device.current(c).ios(), lines(new File(home, "ikernel.run")), gpu,
+                lines(new File(home, "ikernel.args")));
     }
 
     private static File serialFile(Context c) {

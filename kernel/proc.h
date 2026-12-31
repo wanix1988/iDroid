@@ -128,6 +128,10 @@ int resolve_spawn_path(const char* gpath, uint64_t fa, uint64_t fa_size,
 
 // Reports exit; the parent releases kernel objects after confirming host process death.
 void on_exit(int status);
+// Between on_exit and the host's _exit of a process that ends by itself: lets the parent have its
+// status without waiting for the host to take its memory apart.
+void leave(int32_t pid);
+void wait_for_leaving();  // until the host has unmapped the processes that have left by now
 // Records a suspected culprit tweak .dylib from a SpringBoard crash backtrace (or loaded list)
 // so the safe-mode fallback notice can report which tweak to remove.
 void note_tweak_culprit(const char* dylib_name, bool from_backtrace);
@@ -151,6 +155,10 @@ bool is_ui_shell(const char* path);
 bool interactive_main_thread();
 // True once exec_image_impl has already registered the launching app's main thread with gpu-host.
 bool frame_thread_sent();
+// Whether bsdthread_register should register the calling process's main thread into gpu-host's
+// 31-slot ADPF guest hint session (interactive apps and UI shells not yet registered at cold
+// launch, excluding background widget/poster/complication .appex extensions).
+bool should_send_frame_thread();
 trap::Sys execve(trap::Ctx& c, const uint64_t* a);
 // execve() of `path` (a guest path) with `argv` from the kernel, from within any trap: the
 // process becomes that program, with a plain environment (PATH) and the added strings
@@ -246,6 +254,8 @@ struct MemoryStatus {
   static constexpr uint32_t kCmdSetPriorityProperties = 2;
   static constexpr uint32_t kCmdGetJetsamSnapshot = 3;
   static constexpr uint32_t kCmdSetMemlimitProperties = 7;
+  static constexpr uint32_t kCmdGetMemlimitProperties = 8;
+  static constexpr uint32_t kMemlimitFatal = 1;  // MEMORYSTATUS_MEMLIMIT_ATTR_FATAL
   static constexpr uint32_t kCmdElevatedInactiveEnable = 14;
   static constexpr uint32_t kCmdElevatedInactiveDisable = 15;
   static constexpr uint32_t kCmdSetProcessIsManaged = 16;
@@ -263,6 +273,8 @@ struct MemoryStatus {
   uint64_t user_data;
   uint32_t state;
   uint8_t relaunch_flags;
+  bool memlimit_active_fatal;
+  bool memlimit_inactive_fatal;
 
   bool managed() const { return (state & kManaged) != 0; }
   bool has_assertion() const {
@@ -320,6 +332,7 @@ bool exec_of(int32_t pid, char* path, size_t path_cap, uint32_t* argc, char* out
 // process has not entered an image yet).
 struct ExecImage {
   uint8_t uuid[16];
+  uint64_t min_address;  // guest VM floor, zero until the image has been mapped
   uint64_t dev, ino, size;
   int64_t mtime_ns;
   int32_t host_pid;
@@ -376,9 +389,9 @@ struct ShedLevels {
   long ondemand_pct;     // below it, idle on-demand extensions (widgets, posters) whatever
                          // their number (12% where memory is ample, 1.2 GB at least)
   long interactive_pct;  // below it, interactive extensions too (Share.appex, Folder.appex): 12%
-  long severe_pct;       // below it, WebKit helpers and non-core daemons (6%, 600 MB at least,
-                         // but always under interactive_pct: 11% at most)
-  long critical_pct;     // below it, busy daemons too (DirtyState::busy): half of severe_pct
+  long severe_pct;       // below it, non-core daemons (tier 1) and then WebKit helpers (tier 2)
+                         // (6%, 600 MB at least, but always under interactive_pct: 11% at most)
+  long critical_pct;     // below it, busy daemons too (tier 3, DirtyState::busy): half of severe_pct
 };
 ShedLevels shed_levels(long total_kb);
 // The tier a guest process at path is shed in with pct% of host memory available (0 first,
@@ -664,6 +677,11 @@ extern const char* g_e_core_programs;
 extern bool g_packages_enabled;  // read-only boot decision for the installer
 extern bool g_tweaks_enabled;
 bool safe_mode_active();         // true after SpringBoard crashes twice with tweaks
+// Writes the marker this boot's HomeReady reads and consumes to know why SpringBoard was put in
+// safe mode: how many times it crashed with tweaks, whether the culprit is exact, and the
+// culprit's path. A later boot clears any marker left over before it starts a fresh system, so
+// the file speaks for the boot that wrote it, not for the next one.
+void write_safe_mode_marker(const char* culprit, bool exact, uint32_t crashes);
 // --refresh HZ, as the variable Core Animation reads its display's beat from (null: none):
 // added to the environment of every program.
 extern const char* g_panel_env;
